@@ -8,14 +8,12 @@
  *
  * 用法：node scripts/patch-win-icon.js <exePath> <icoPath> [version]
  *
- * 复用 printer desktop / vue-codec 项目随仓库携带的 resedit + pe-library：
- *   <project>/nw/vendor/node_modules/resedit/cjs
- * 可用 RESEDIT_DIR 或 NWJS_PROJECTS 覆盖搜索位置。
+ * 使用项目自带 vendor/node_modules 中的 resedit + pe-library（不依赖外部项目）：
+ *   vendor/node_modules/resedit/cjs.cjs
  */
 'use strict';
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { createRequire } = require('module');
 
@@ -29,33 +27,21 @@ if (!exePath || !iconPath) {
   process.exit(2);
 }
 
-function vendorDirs() {
-  const env = process.env.NWJS_PROJECTS;
-  const projects = env
-    ? env.split(path.delimiter).filter(Boolean).map(p => path.resolve(p))
-    : [
-        path.join(os.homedir(), 'project', 'nwjs', 'printer desktop'),
-        path.join(os.homedir(), 'project', 'hnzmdpan', 'vue-codec')
-      ];
-  const out = [];
-  if (process.env.RESEDIT_DIR) out.push(path.resolve(process.env.RESEDIT_DIR));
-  for (const p of projects) out.push(path.join(p, 'nw', 'vendor', 'node_modules'));
-  return out;
-}
-
 function loadResEdit() {
-  for (const dir of vendorDirs()) {
-    if (!fs.existsSync(path.join(dir, 'resedit', 'package.json'))) continue;
-    try {
-      // createRequire 只需要一个基准路径来定位同级 node_modules，文件本身不必存在
-      const req = createRequire(path.join(dir, 'package.json'));
-      const { load } = req(req.resolve('resedit/cjs'));
-      return load();
-    } catch (e) {
-      console.error('[patch-win-icon] 加载 resedit 失败（' + dir + '）：' + e.message);
-    }
+  const dir = path.resolve(__dirname, '..', 'vendor', 'node_modules');
+  if (!fs.existsSync(path.join(dir, 'resedit', 'package.json'))) {
+    console.error('[patch-win-icon] 未找到项目自带 resedit：' + dir);
+    return Promise.resolve(null);
   }
-  return Promise.resolve(null);
+  try {
+    // createRequire 只需要一个基准路径来定位同级 node_modules，文件本身不必存在
+    const req = createRequire(path.join(dir, 'package.json'));
+    const { load } = req(req.resolve('resedit/cjs'));
+    return load();
+  } catch (e) {
+    console.error('[patch-win-icon] 加载 resedit 失败（' + dir + '）：' + e.message);
+    return Promise.resolve(null);
+  }
 }
 
 loadResEdit().then(RE => {

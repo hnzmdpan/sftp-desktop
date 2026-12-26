@@ -70,7 +70,7 @@
         <div class="error" id="err-privateKey"></div>
       </div>
 
-      <div class="dialog-note" id="dialogNote">连接信息保存在本机 SQLite 数据库（sftp.sqlite），其中 IP、账号、密码加密存储，读取时自动解密；密钥方式只保存私钥文件路径，不保存私钥内容。</div>
+      <div class="dialog-note" id="dialogNote">连接信息保存在本机 ~/.sftp-dektop/config/sftp.sqlite，其中 IP、账号、密码加密存储（密钥位于同目录 .sftp-crypto.key），读取时自动解密；密钥方式只保存私钥文件路径，不保存私钥内容。</div>
 
       <div class="dialog-actions">
         <button type="button" class="btn btn-secondary" id="btnCancel">取消</button>

@@ -10,16 +10,17 @@
 #   ./build.command mac             只打 macOS
 #   ./build.command win             只打 Windows
 #   ./build.command linux           只打 Linux
-#   ./build.command --zip           三个包 + 额外压缩成 zip
+#   ./build.command --zip           三个包 + 额外把 macOS 也压成 zip
 #
 # 实际上依次执行以下三条命令（可按需单独运行）：
 #   bash scripts/build.sh mac
 #   bash scripts/build.sh win
 #   bash scripts/build.sh linux
 #
-# 运行时由 scripts/find-nw.py 自动定位：先本项目 runtime/（可用 npm run install:nw:all 下载），
-# 再 ~/project/nwjs/printer desktop 与 ~/project/hnzmdpan/vue-codec。
-# 产物：dist/mac/SFTP Dstktop - for Macos.app、dist/win/、dist/linux/sftp-dektop/
+# 运行时由 scripts/find-nw.py 自动定位：只使用本项目 runtime/（可用 npm run install:nw:all 下载），
+# 不依赖任何其他项目目录。
+# 产物：dist/mac/SFTP Dstktop - for Macos.app、dist/win/<version>/、dist/linux/<version>/
+#       （win / linux 输出目录名与可执行文件名均取 version.txt，且各自生成同名 .zip）
 # ============================================================
 set -euo pipefail
 
@@ -38,7 +39,7 @@ for arg in "$@"; do
   case "$arg" in
     mac|win|linux|all) PLATFORMS+=("$arg") ;;
     -h|--help)
-      sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
       exit 0 ;;
     *) EXTRA+=("$arg") ;;
   esac
@@ -55,7 +56,7 @@ for cmd in node python3 rsync; do
   if command -v "$cmd" >/dev/null 2>&1; then
     ok "$cmd"
   else
-    fail "缺少 $cmd，无法打包"
+    fail "缺少 ${cmd}，无法打包"
     exit 1
   fi
 done
@@ -67,7 +68,8 @@ for f in LICENSE package.json index.html add-server.html about.html donate.html 
 done
 say "写入构建版本（当前系统时间 -> version.txt）"
 bash scripts/write-version.sh
-ok "项目文件齐全（版本 $(cat version.txt)）"
+export BUILD_VERSION="$(cat version.txt)"
+ok "项目文件齐全（版本 ${BUILD_VERSION}）"
 
 say "定位三平台 NW.js 运行时"
 RT_MAC=""; RT_WIN=""; RT_LINUX=""
@@ -94,7 +96,7 @@ for p in "${PLATFORMS[@]}"; do
     linux) target="linux" rt="$RT_LINUX" ;;
   esac
   if [ -z "$rt" ] && [ -z "${NWJS_DIR:-}" ]; then
-    warn "跳过 $target：没找到对应平台的运行时"
+    warn "跳过 ${target}：没找到对应平台的运行时"
     FAILED+=("$target")
     continue
   fi
@@ -117,9 +119,12 @@ show() {
     printf '  %-10s %-8s %s\n' "$label" "-" "未生成：$path"
   fi
 }
-show "macOS"  "dist/mac/SFTP Dstktop - for Macos.app"
-show "Windows" "dist/win"
-show "Linux"  "dist/linux/sftp-dektop"
+VER="$(cat version.txt)"
+show "macOS"    "dist/mac/SFTP Dstktop - for Macos.app"
+show "Windows"  "dist/win/$VER"
+show "Win zip"  "dist/win/$VER.zip"
+show "Linux"    "dist/linux/$VER"
+show "Linux zip" "dist/linux/$VER.zip"
 
 if [ -f "dist/mac/SFTP Dstktop - for Macos.app/Contents/Info.plist" ]; then
   if codesign --verify --deep --strict "dist/mac/SFTP Dstktop - for Macos.app" >/dev/null 2>&1; then
@@ -128,8 +133,8 @@ if [ -f "dist/mac/SFTP Dstktop - for Macos.app/Contents/Info.plist" ]; then
     warn "macOS 签名校验有警告"
   fi
 fi
-if [ -f "dist/linux/sftp-dektop/install-desktop.sh" ]; then
-  ok "Linux 图形图标：在目标机器执行 bash dist/linux/sftp-dektop/install-desktop.sh"
+if [ -f "dist/linux/$VER/install-desktop.sh" ]; then
+  ok "Linux 图形图标：在目标机器执行 bash dist/linux/$VER/install-desktop.sh"
 fi
 
 if [ ${#FAILED[@]} -gt 0 ]; then

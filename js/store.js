@@ -5,13 +5,12 @@
  */
 /* 服务器连接信息存储层（SQLite）
  * 使用 NW.js 内置 Node 的 node:sqlite（DatabaseSync），无需任何原生模块或 npm 依赖。
- * 数据目录优先取 nw.App.getDataPath()（NW.js 已按平台选好）；非 NW.js 环境或异常时
- * 按各平台惯例降级，保证 Windows / Linux 打包版也能落到用户自己的目录：
- *   darwin : ~/Library/Application Support/sftp-dektop/Default
- *   win32  : %LOCALAPPDATA%\sftp-dektop（退而 %APPDATA%\sftp-dektop）
- *   linux  : $XDG_CONFIG_HOME/sftp-dektop 或 ~/.config/sftp-dektop
- * 从旧标识 sftp-macos 升级时会自动把旧数据库复制到新目录（不删原件）。
- * 数据库文件权限 0600（POSIX）；Windows 无 POSIX 权限位，跳过 chmod。
+ * 数据库与加密密钥固定放在用户家目录~/.sftp-dektop/config/ 下（三平台一致）：
+ *   sftp.sqlite       服务器 / 分组 / 收藏 / 标签颜色
+ *   .sftp-crypto.key  AES-256-GCM 密钥
+ * 旧版位于 nw.App.getDataPath()（如 ~/Library/Application Support/sftp-dektop/Default）
+ * 或 sftp-macos 等目录，首次启动会自动把旧数据库与配套密钥一起复制过来（不删原件）。
+ * 数据库与密钥文件权限 0600（POSIX）；Windows 无 POSIX 权限位，跳过 chmod。
  * 服务器的 IP / 账号 / 密码以 AES-256-GCM 加密落盘，读取时解密，对外 API 仍是明文。
  * 对外 API：ServerStore（list/get/add/update/setTags/remove/notifyChanged/dataPath/dataDir）
  *           GroupStore（list/get/add/rename/remove/notifyChanged）
@@ -99,43 +98,29 @@
     try { return os.homedir(); } catch (e) { return process.env.HOME || '.'; }
   }
 
-  /* 非 NW.js 环境（或 getDataPath 不可用）时按平台惯例选目录 */
-  function fallbackDir() {
-    var home = homeDir();
-    var env = process.env || {};
-    if (platform() === 'win32') {
-      var base = env.LOCALAPPDATA || env.APPDATA ||
-        path.join(home, 'AppData', 'Local');
-      return path.join(base, APP_DIR_NAME);
-    }
-    if (platform() === 'darwin') {
-      return path.join(home, 'Library', 'Application Support', APP_DIR_NAME);
-    }
-    var xdg = env.XDG_CONFIG_HOME;
-    var config = (xdg && path.isAbsolute(xdg)) ? xdg : path.join(home, '.config');
-    return path.join(config, APP_DIR_NAME);
-  }
-
+  /* 业务数据固定落在用户家目录/.sftp-dektop/config，三平台一致 */
   function dataDir() {
-    try {
-      if (typeof nw !== 'undefined' && nw.App && nw.App.getDataPath) {
-        var p = nw.App.getDataPath();
-        if (p && typeof p === 'string') return p;
-      }
-    } catch (e) { /* 非 NW.js 环境降级 */ }
-    return fallbackDir();
+    return path.join(homeDir(), '.sftp-dektop', 'config');
   }
 
   function dataPath() { return path.join(dataDir(), 'sftp.sqlite'); }
   function legacyPath() { return path.join(dataDir(), 'servers.json'); }
 
-  /* 旧版本 / 开发版 / 换 name 或 bundle id 以后，NW.js 的 getDataPath 可能指向新目录。
-   * 若当前目录还没有数据库，就从新旧平台惯例目录把数据搬一次（只复制，不删原件）。 */
+  /* 旧版本的数据目录：NW.js getDataPath() 及各平台惯例目录（含旧标识 sftp-macos）。
+   * 若新目录还没有数据库，就从这些目录把数据库与配套密钥一起复制过来（不删原件）。 */
   function legacyDataDirs() {
     var home = homeDir();
     var env = process.env || {};
     var names = [APP_DIR_NAME, OLD_DIR_NAME];
     var bases = [];
+    try {
+      if (typeof nw !== 'undefined' && nw.App && nw.App.getDataPath) {
+        var p = nw.App.getDataPath();
+        if (p && typeof p === 'string') bases.push(p);
+      }
+    } catch (e) { /* 非 NW.js 环境 */ }
+    bases.push(path.join(home, '.sftp-dektop'));
+    bases.push(path.join(home, '.sftp-macos'));
     if (platform() === 'win32') {
       var local = env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
       var roaming = env.APPDATA || path.join(home, 'AppData', 'Roaming');
@@ -147,18 +132,21 @@
       var support = path.join(home, 'Library', 'Application Support');
       names.forEach(function (n) { bases.push(path.join(support, n)); });
       bases.push(path.join(support, 'io.nwjs.nwjs'));
-      bases.push(path.join(home, '.sftp-macos'));
     } else {
       var xdg = env.XDG_CONFIG_HOME;
       var config = (xdg && path.isAbsolute(xdg)) ? xdg : path.join(home, '.config');
       names.forEach(function (n) { bases.push(path.join(config, n)); });
-      bases.push(path.join(home, '.sftp-macos'));
     }
-    // NW.js 的 getDataPath() 通常落在 <基准>/Default，两种布局都找一遍
+    // NW.js 的 getDataPath() 通常落在 <基准>/Default，各布局都找一遍
     var out = [];
+    var seen = {};
     bases.forEach(function (b) {
-      out.push(path.join(b, 'Default'));
-      out.push(b);
+      [path.join(b, 'Default'), b, path.join(b, 'config')].forEach(function (d) {
+        var key = path.resolve(d);
+        if (seen[key] || key === path.resolve(dataDir())) return;
+        seen[key] = true;
+        out.push(d);
+      });
     });
     return out;
   }
@@ -173,9 +161,33 @@
     } catch (e) { return false; }
   }
 
+  function chmodPrivate(file) {
+    if (platform() === 'win32') return;
+    try { fs.chmodSync(file, 0o600); } catch (e) { /* 忽略 */ }
+  }
+
+  function migrateMissingKey() {
+    var dirs = legacyDataDirs();
+    for (var i = 0; i < dirs.length; i++) {
+      var src = path.join(dirs[i], '.sftp-crypto.key');
+      if (!fs.existsSync(src)) continue;
+      try {
+        if (copyIfMissing(src, cryptoKeyPath())) {
+          chmodPrivate(cryptoKeyPath());
+          console.info('[sftp] 已从旧数据目录补齐加密密钥：' + src);
+        }
+        return;
+      } catch (e) { /* 继续找 */ }
+    }
+  }
+
   function migrateOldData() {
     var target = dataPath();
-    if (fs.existsSync(target)) return;
+    if (fs.existsSync(target)) {
+      // 数据库已就位但密钥缺失时，从旧目录补齐配套密钥，避免密文解不开
+      if (!fs.existsSync(cryptoKeyPath())) migrateMissingKey();
+      return;
+    }
     var dir = dataDir();
     var dirs = legacyDataDirs();
     for (var i = 0; i < dirs.length; i++) {
@@ -185,8 +197,12 @@
       try {
         fs.mkdirSync(dir, { recursive: true });
         if (copyIfMissing(src, target)) {
+          // 密钥必须与数据库成对迁移，否则旧密文无法解密
+          if (copyIfMissing(path.join(dirs[i], '.sftp-crypto.key'), cryptoKeyPath())) {
+            chmodPrivate(cryptoKeyPath());
+          }
           copyIfMissing(path.join(dirs[i], 'servers.json'), legacyPath());
-          console.info('[sftp] 已从旧数据目录迁移数据库：' + src);
+          console.info('[sftp] 已从旧数据目录迁移数据库与密钥：' + src);
           return;
         }
       } catch (e) {

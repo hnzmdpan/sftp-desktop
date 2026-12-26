@@ -6,8 +6,11 @@
 /* 跨平台菜单栏
  * macOS：createMacBuiltin 生成 App / Edit / Window 系统菜单，再把自定义菜单插到 Window 之前；
  *        一个应用只有一份菜单栏，赋值给主窗口的 win.menu。
- * Windows / Linux：没有系统内置菜单，自建「文件 / 编辑 / 服务器 / 分组 / 收藏夹 / 显示 / 帮助 / 打赏」窗口菜单栏，
- *        快捷键用 Ctrl，编辑命令接 document.execCommand 作用于当前输入框。
+ * Windows / Linux：没有系统内置菜单，自建「服务器 / 分组 / 收藏夹 / 帮助 / 打赏」窗口菜单栏，
+ *        快捷键用 Ctrl。
+ * 原先的「文件」「编辑」「显示」顶层菜单项已移除，但功能全部保留：
+ *        退出（Ctrl+Q）、文本框编辑（浏览器原生 Ctrl+Z/Y/X/C/V/A）、
+ *        显示本地隐藏文件（Ctrl/Cmd+Shift+.），工具栏上的隐藏文件按钮照常工作。
  * 若以后主窗口会发生页面导航，请把菜单构建移到 bg-script 的后台页，避免被回收。
  */
 (function (scope) {
@@ -397,55 +400,56 @@
     return localContextMenu;
   }
 
-  /* Windows / Linux 的文本框编辑命令（mac 由 createMacBuiltin 的 Edit 菜单提供） */
-  function editCommand(cmd) {
-    return function () {
-      try {
-        var el = document.activeElement;
-        if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
-          document.execCommand(cmd);
-        }
-      } catch (e) { /* 焦点不在可编辑区域 */ }
-    };
-  }
-
-  function buildFileMenu() {
-    var m = new nw.Menu();
-    m.append(new nw.MenuItem({
-      label: '退出',
-      key: 'q',
-      modifiers: modifier,
-      click: function () { nw.App.quit(); }
-    }));
-    return m;
-  }
-
-  function buildEditMenu() {
-    var m = new nw.Menu();
-    var defs = [
-      ['撤销', 'undo', 'z'], ['重做', 'redo', 'y'], null,
-      ['剪切', 'cut', 'x'], ['复制', 'copy', 'c'],
-      ['粘贴', 'paste', 'v'], ['全选', 'selectAll', 'a']
-    ];
-    defs.forEach(function (d) {
-      if (!d) { m.append(new nw.MenuItem({ type: 'separator' })); return; }
-      m.append(new nw.MenuItem({
-        label: d[0],
-        key: d[2],
-        modifiers: modifier,
-        click: editCommand(d[1])
-      }));
+  /* 菜单栏移除「文件 / 编辑 / 显示」后，仍以快捷键保留对应功能。
+   * 文本框的撤销/重做/剪切/复制/粘贴/全选由 Chromium 原生快捷键提供，
+   * 作用范围与原 editCommand 一致（仅可编辑元素）。 */
+  function installMenuShortcuts() {
+    document.addEventListener('keydown', function (ev) {
+      var mod = isMac ? ev.metaKey : ev.ctrlKey;
+      if (!mod || ev.altKey) return;
+      var k = (ev.key || '').toLowerCase();
+      if (k === 'q' && !ev.shiftKey) {
+        ev.preventDefault();
+        nw.App.quit();
+      } else if (k === '.' && ev.shiftKey && scope.SFTPPrefs) {
+        ev.preventDefault();
+        scope.SFTPPrefs.toggle('local');
+      }
     });
-    return m;
   }
 
   function appTitle() { return scope.AppTitle ? scope.AppTitle.get() : 'SFTP Dstktop'; }
+
+  var REPO_URL = (scope.AppTitle && scope.AppTitle.repoUrl) || 'https://github.com/hnzmdpan/sftp-desktop';
+
+  /* 用系统默认浏览器打开项目仓库 */
+  function openSource() {
+    try {
+      if (typeof nw !== 'undefined' && nw.Shell && nw.Shell.openExternal) {
+        nw.Shell.openExternal(REPO_URL);
+        return;
+      }
+    } catch (e) { /* 回退到系统命令 */ }
+    try {
+      var cp = require('child_process');
+      var cmd = isMac ? 'open "' + REPO_URL + '"'
+        : (process.platform === 'win32' ? 'cmd /c start "" "' + REPO_URL + '"' : 'xdg-open "' + REPO_URL + '"');
+      cp.exec(cmd);
+    } catch (e2) {
+      window.open(REPO_URL, '_blank');
+    }
+  }
 
   function buildHelpMenu() {
     var m = new nw.Menu();
     m.append(new nw.MenuItem({
       label: '关于...',
       click: openAbout
+    }));
+    m.append(new nw.MenuItem({ type: 'separator' }));
+    m.append(new nw.MenuItem({
+      label: '查看源代码',
+      click: openSource
     }));
     return m;
   }
@@ -475,10 +479,8 @@
       // 放到 Window 菜单之前（Mac builtin 共 3 项：App / Edit / Window）
       insertAt = Math.max(menubar.items.length - 1, 1);
     } else {
-      // Windows / Linux 是窗口菜单栏，补齐常规菜单
-      menubar.append(new nw.MenuItem({ label: '文件', submenu: buildFileMenu() }));
-      menubar.append(new nw.MenuItem({ label: '编辑', submenu: buildEditMenu() }));
-      insertAt = menubar.items.length;
+      // Windows / Linux 是窗口菜单栏：不显示「文件 / 编辑」，从「服务器」开始
+      insertAt = 0;
     }
 
     var serverMenu = new nw.Menu();
@@ -523,37 +525,13 @@
     }));
     addMenuItem(menubar, new nw.MenuItem({ label: '收藏夹', submenu: favoritesMenuBar }), insertAt + 2);
 
-    /* 「显示」菜单：本地 / 远程两个独立勾选项，与各自工具栏按钮双向同步 */
-    var displayMenu = new nw.Menu();
-    var localHiddenItem = new nw.MenuItem({
-      type: 'checkbox',
-      label: '显示本地隐藏文件',
-      checked: scope.SFTPPrefs ? scope.SFTPPrefs.get('local') : false,
-      key: '.',
-      modifiers: modifier + '+shift',
-      click: function () { if (scope.SFTPPrefs) scope.SFTPPrefs.set('local', localHiddenItem.checked); }
-    });
-    var remoteHiddenItem = new nw.MenuItem({
-      type: 'checkbox',
-      label: '显示远程隐藏文件',
-      checked: scope.SFTPPrefs ? scope.SFTPPrefs.get('remote') : false,
-      click: function () { if (scope.SFTPPrefs) scope.SFTPPrefs.set('remote', remoteHiddenItem.checked); }
-    });
-    displayMenu.append(localHiddenItem);
-    displayMenu.append(remoteHiddenItem);
-    if (scope.SFTPPrefs) {
-      scope.SFTPPrefs.onChange(function (side, v) {
-        var item = side === 'local' ? localHiddenItem : remoteHiddenItem;
-        try { item.checked = v; } catch (e) { /* 菜单项已释放 */ }
-      });
-    }
-    addMenuItem(menubar, new nw.MenuItem({ label: '显示', submenu: displayMenu }), insertAt + 3);
+    /* 「显示」顶层菜单已移除：本地/远程隐藏文件仍由工具栏按钮与 Ctrl/Cmd+Shift+. 控制 */
 
     /* 「帮助」菜单：关于...（读取 version.txt 显示当前版本） */
-    addMenuItem(menubar, new nw.MenuItem({ label: '帮助', submenu: buildHelpMenu() }), insertAt + 4);
+    addMenuItem(menubar, new nw.MenuItem({ label: '帮助', submenu: buildHelpMenu() }), insertAt + 3);
 
     /* 「打赏」菜单：捐赠（支付宝收款码） */
-    addMenuItem(menubar, new nw.MenuItem({ label: '打赏', submenu: buildDonateMenu() }), insertAt + 5);
+    addMenuItem(menubar, new nw.MenuItem({ label: '打赏', submenu: buildDonateMenu() }), insertAt + 4);
 
     nw.Window.get().menu = menubar;
   }
@@ -561,6 +539,7 @@
   if (scope.AppTitle) scope.AppTitle.apply();
   if (typeof nw !== 'undefined' && nw.Menu && nw.MenuItem) {
     buildMenu();
+    installMenuShortcuts();
   }
 
   scope.SFTPMenu = {

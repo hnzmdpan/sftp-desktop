@@ -3,6 +3,8 @@
 # Licensed under the MIT License. See LICENSE in the project root for details.
 runtime/
 node_modules/
+# 构建工具（terser / resedit 等）随项目自带，纳入版本控制
+!vendor/node_modules/
 dist/
 .DS_Store
 *.log
@@ -10,3 +12,7 @@ dist/
 .workbuddy/
 __pycache__/
 *.pyc
+# 演示库运行时生成的 Chromium 缓存
+docs/demo-home/Library/
+# IDE 配置
+.idea/

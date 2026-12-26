@@ -32,6 +32,22 @@
     return s.name ? s.name + ' · ' + label : label;
   }
 
+  /* 本地路径按平台解析（Windows 盘符/反斜杠、POSIX 斜杠）；
+   * 远程 SFTP 路径恒为 POSIX，仍用 SftpClient.joinPath / parentPath。 */
+  function localJoin(base, name) {
+    return pathUtil.join(base || '', name);
+  }
+  function localParent(p) {
+    if (!p) return '';
+    var parent = pathUtil.dirname(p);
+    if (parent === p) return p;
+    // UNC 共享根目录 path.dirname 会留下末尾反斜杠，去掉以便与地址栏一致
+    if (/[\\/]$/.test(parent) && !/^[A-Za-z]:[\\/]$/.test(parent)) {
+      parent = parent.replace(/[\\/]+$/, '');
+    }
+    return parent;
+  }
+
   /* 隐藏文件（. 开头）默认折叠；.. 行是代码生成的返回行，不属于真实条目，不受影响 */
   function isHiddenName(name) { return typeof name === 'string' && name.charAt(0) === '.'; }
   function visibleFiles(tab, side) {
@@ -352,6 +368,14 @@
     { key: 'mtime', label: '修改时间' },
     { key: 'mode', label: '权限' }
   ];
+  /* Windows 本地文件系统没有真实 POSIX 权限位（fs.stat 的 mode 只是固定占位值），
+   * 因此 Windows 本地栏不显示「权限」列；远程 SFTP 与 macOS / Linux 本地栏照常显示。 */
+  function showModeColumn(side) {
+    return side === 'remote' || process.platform !== 'win32';
+  }
+  function columnsFor(side) {
+    return showModeColumn(side) ? COLUMNS : COLUMNS.filter(function (c) { return c.key !== 'mode'; });
+  }
 
   function nameCompare(a, b) {
     return a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' });
@@ -400,7 +424,7 @@
     var thead = el('thead');
     var headRow = el('tr');
     var sortState = (tab.sort && tab.sort[side]) || null;
-    COLUMNS.forEach(function (col) {
+    columnsFor(side).forEach(function (col) {
       var th = el('th', 'sortable');
       th.dataset.sort = col.key;
       th.appendChild(el('span', 'th-label', col.label));
@@ -422,7 +446,7 @@
     var tbody = el('tbody');
     /* 顶部固定「..」行：双击等价于 cd ..，导航函数会同步刷新地址栏 */
     var cwd = side === 'local' ? tab.localCwd : tab.cwd;
-    var atRoot = !cwd || SftpClient.parentPath(cwd) === cwd;
+    var atRoot = !cwd || (side === 'local' ? localParent(cwd) : SftpClient.parentPath(cwd)) === cwd;
     var parentTr = el('tr', 'parent-row' + (atRoot ? ' disabled' : ''));
     parentTr.dataset.parent = '1';
     parentTr.title = atRoot ? '已在根目录' : '双击返回上级目录';
@@ -432,10 +456,10 @@
     parentTr.appendChild(parentName);
     parentTr.appendChild(el('td', '', '—'));
     parentTr.appendChild(el('td', '', ''));
-    parentTr.appendChild(el('td', 'file-mode', ''));
+    if (showModeColumn(side)) parentTr.appendChild(el('td', 'file-mode', ''));
     if (!atRoot) {
       parentTr.addEventListener('dblclick', function () {
-        if (side === 'local') navigateLocal(tab, SftpClient.parentPath(tab.localCwd));
+        if (side === 'local') navigateLocal(tab, localParent(tab.localCwd));
         else navigate(tab, SftpClient.parentPath(tab.cwd));
       });
     }
@@ -457,13 +481,15 @@
       tr.appendChild(nameTd);
       tr.appendChild(el('td', '', f.isDir ? '—' : SftpClient.formatSize(f.size)));
       tr.appendChild(el('td', '', SftpClient.formatTime(f.mtime)));
-      tr.appendChild(el('td', 'file-mode', f.mode));
+      if (showModeColumn(side)) tr.appendChild(el('td', 'file-mode', f.mode));
       tr.draggable = true;
       tr.addEventListener('dragstart', function (ev) { onDragStart(ev, tab, side, f); });
       if (f.isDir) {
         tr.title = '双击进入目录 · 可拖到另一侧';
         tr.addEventListener('dblclick', function () {
-          var next = SftpClient.joinPath(side === 'local' ? tab.localCwd : tab.cwd, f.name);
+          var next = side === 'local'
+            ? localJoin(tab.localCwd, f.name)
+            : SftpClient.joinPath(tab.cwd, f.name);
           if (side === 'local') navigateLocal(tab, next);
           else navigate(tab, next);
         });
@@ -565,7 +591,7 @@
   function dropDir(tab, side, ev) {
     var cwd = side === 'local' ? (tab.localCwd || localHome()) : (tab.cwd || tab.home);
     var hit = dropRow(ev, tab, side);
-    return hit ? SftpClient.joinPath(cwd, hit.name) : cwd;
+    return hit ? (side === 'local' ? localJoin(cwd, hit.name) : SftpClient.joinPath(cwd, hit.name)) : cwd;
   }
 
   function handleDrop(ev, tab, side) {
@@ -780,7 +806,7 @@
 
     up.addEventListener('click', function () {
       if (isLocal) {
-        if (tab.localCwd) navigateLocal(tab, SftpClient.parentPath(tab.localCwd));
+        if (tab.localCwd) navigateLocal(tab, localParent(tab.localCwd));
       } else if (tab.session && tab.cwd) {
         navigate(tab, SftpClient.parentPath(tab.cwd));
       }

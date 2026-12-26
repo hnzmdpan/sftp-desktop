@@ -5,12 +5,15 @@
 # 三平台打包：把应用源码 + 应用图标装进对应平台的 NW.js 发行包
 # 用法：bash scripts/build.sh [mac|win|linux|all] [--nw-dir <NW.js 发行包目录>] [--zip]
 #   mac    : 生成 dist/mac/SFTP Dstktop - for Macos.app（Resources/app.nw 为单个隐藏 zip 包，无散落源码目录）
-#   win    : 生成 dist/win/（应用包内嵌到 SFTP Dstktop - for Windows.exe，无独立 package.nw）
-#   linux  : 生成 dist/linux/sftp-dektop/（应用包内嵌到可执行文件 sftp-dektop，无独立 package.nw）
-#   --zip  : 额外把产物压成 zip，便于分发
-# 运行时搜索（scripts/find-nw.py）：先 --nw-dir / NWJS_DIR，再本项目 runtime/，
-#   然后自动去参考项目 ~/project/nwjs/printer desktop 与 ~/project/hnzmdpan/vue-codec 找
-#   （NWJS_PROJECTS 可覆盖）。三个平台的运行时不能混用；缺哪个就跳过哪个。
+#   win    : 生成 dist/win/<version>/（应用包内嵌到 <version>.exe，无独立 package.nw），
+#            并默认压缩为 dist/win/<version>.zip
+#   linux  : 生成 dist/linux/<version>/（应用包内嵌到可执行文件 <version>，无独立 package.nw），
+#            并默认压缩为 dist/linux/<version>.zip
+#   --zip  : 额外把 macOS 产物压成 zip（win / linux 默认已压缩）
+# 运行时搜索（scripts/find-nw.py）：先 --nw-dir / NWJS_DIR，再本项目 runtime/；
+#   三平台运行时均已随项目自带（可用 npm run install:nw:all 补齐），不依赖任何其他项目目录。
+#   三个平台的运行时不能混用；缺哪个就跳过哪个。
+# 语言包只保留英文/中文（win/linux: locales/ 下 en-US/en-GB/zh-CN/zh-TW；mac: en/en_GB/zh_CN/zh_TW.lproj）。
 # 应用图标由 scripts/gen-app-icon.py 生成，见 assets/。
 set -euo pipefail
 
@@ -21,9 +24,7 @@ STAGE="$DIST/.stage"
 OUT_MAC="$DIST/mac"
 OUT_WIN="$DIST/win"
 OUT_LINUX="$DIST/linux"
-APP_NAME="SFTP Dstktop - for Macos"
 APP_NAME_MAC="SFTP Dstktop - for Macos"
-APP_NAME_WIN="SFTP Dstktop - for Windows"
 APP_NAME_LINUX="SFTP Dstktop - for Linux"
 BUNDLE_ID="cn.hnzmdpan.sftp-dektop"
 # 版本 = 本次打包构建时的系统时间，写入根目录 version.txt 并随包分发
@@ -110,6 +111,43 @@ copy_tree() {
   rsync -a --delete "$src/" "$dst/"
 }
 
+# 只保留英文/中文语言包：en-US、en-GB、zh-CN、zh-TW（含 .pak / .pak.info 与语法性别变体）
+# 仅精简输出目录副本，不改动 runtime/ 里的原始 NW.js
+prune_locales() {
+  local dir="$1/locales" f base before=0 after=0
+  [ -d "$dir" ] || return 0
+  for f in "$dir"/*; do
+    [ -f "$f" ] || continue
+    before=$((before + 1))
+    base="$(basename "$f")"
+    base="${base%.info}"
+    base="${base%.pak}"
+    base="${base%_FEMININE}"
+    base="${base%_MASCULINE}"
+    base="${base%_NEUTER}"
+    case "$base" in
+      en-US|en-GB|zh-CN|zh-TW) after=$((after + 1)) ;;
+      *) rm -f "$f" ;;
+    esac
+  done
+  echo "    语言包精简: locales/（$before -> $after 个文件，仅保留 en-US / en-GB / zh-CN / zh-TW）"
+}
+
+# macOS bundle 用 Contents/Resources/*.lproj，同样只保留英文/中文
+prune_lproj() {
+  local dir="$1/Contents/Resources" f before=0 after=0
+  [ -d "$dir" ] || return 0
+  for f in "$dir"/*.lproj; do
+    [ -d "$f" ] || continue
+    before=$((before + 1))
+    case "$(basename "$f")" in
+      en.lproj|en_GB.lproj|zh_CN.lproj|zh_TW.lproj) after=$((after + 1)) ;;
+      *) rm -rf "$f" ;;
+    esac
+  done
+  echo "    语言包精简: *.lproj（$before -> $after 个，仅保留 en / en_GB / zh_CN / zh_TW）"
+}
+
 find_nw() {
   local kind="$1" found
   if [ -n "$NW_DIR" ] && [ -d "$NW_DIR" ]; then echo "$NW_DIR"; return 0; fi
@@ -119,19 +157,20 @@ find_nw() {
 }
 
 zip_out() {
-  local src="$1" name="$2"
-  [ "$WANT_ZIP" -eq 1 ] || return 0
+  local src="$1" name="$2" always="${3:-0}"
+  { [ "$WANT_ZIP" -eq 1 ] || [ "$always" -eq 1 ]; } || return 0
   log "压缩 $name.zip"
   (cd "$(dirname "$src")" && zip -qr "$name.zip" "$(basename "$src")")
 }
 
 # ---------- macOS ----------
 build_mac() {
-  local nw="$1" app="$OUT_MAC/$APP_NAME.app" res pkg="$STAGE/package.nw"
+  local nw="$1" app="$OUT_MAC/$APP_NAME_MAC.app" res pkg="$STAGE/package.nw"
   log "打包 macOS: $nw"
   clean_dir "$OUT_MAC"
   mkdir -p "$OUT_MAC"
   copy_tree "$nw" "$app"
+  prune_lproj "$app"
   res="$app/Contents/Resources"
   # macOS 版 NW.js 只从 Resources/app.nw 加载应用（目录或 zip），不支持可执行文件尾部内嵌；
   # 因此把整个应用打成单个 app.nw zip 并设隐藏属性，避免 300+ 散文件直接暴露在包内。
@@ -140,8 +179,8 @@ build_mac() {
   cp "$pkg" "$res/app.nw"
   chflags hidden "$res/app.nw"
   cp assets/app-icon.icns "$res/app.icns"
-  plist_set "$app/Contents/Info.plist" CFBundleDisplayName "$APP_NAME"
-  plist_set "$app/Contents/Info.plist" CFBundleName "$APP_NAME"
+  plist_set "$app/Contents/Info.plist" CFBundleDisplayName "$APP_NAME_MAC"
+  plist_set "$app/Contents/Info.plist" CFBundleName "$APP_NAME_MAC"
   plist_set "$app/Contents/Info.plist" CFBundleIdentifier "$BUNDLE_ID"
   plist_set "$app/Contents/Info.plist" CFBundleIconFile "app.icns"
   plist_set "$app/Contents/Info.plist" CFBundleShortVersionString "$VERSION"
@@ -151,23 +190,24 @@ build_mac() {
   fi
   codesign --verify --deep --strict --verbose=0 "$app" 2>/dev/null || warn "签名校验有警告，ad-hoc 签名一般仍可运行"
   echo "    已将应用包收拢为隐藏的 app.nw 压缩包（无散落源码目录）"
-  zip_out "$app" "$OUT_MAC/$APP_NAME-mac"
+  zip_out "$app" "$OUT_MAC/$APP_NAME_MAC-mac"
   echo "    完成: $app"
 }
 
 # ---------- Windows ----------
 build_win() {
-  local nw="$1" out="$OUT_WIN" exe app_name="$APP_NAME_WIN" pkg="$STAGE/package.nw"
-  log "打包 Windows: $nw"
-  clean_dir "$out"
+  local nw="$1" out="$OUT_WIN/$VERSION" exe="$OUT_WIN/$VERSION/$VERSION.exe" pkg="$STAGE/package.nw"
+  log "打包 Windows: $nw -> $out"
+  clean_dir "$OUT_WIN"
+  mkdir -p "$out"
   copy_tree "$nw" "$out"
+  prune_locales "$out"
   # 应用包先生成到临时目录，最后追加到 exe 末尾（NW.js 官方支持的隐藏打包方式），
   # 分发目录里不出现独立的 package.nw
   make_package_nw "$pkg"
   if [ -f "$out/nw.exe" ]; then
-    mv "$out/nw.exe" "$out/$app_name.exe"
+    mv "$out/nw.exe" "$exe"
   fi
-  exe="$out/$app_name.exe"
   cp assets/app-icon.ico "$out/app-icon.ico"
   cp scripts/set-win-icon.ps1 "$out/set-icon.ps1"
   # 先替换 PE 图标与版本资源，再追加 zip，避免资源改写破坏尾部数据
@@ -177,23 +217,25 @@ build_win() {
     rcedit "$exe" --set-icon "$out/app-icon.ico"
     echo "    已用 rcedit 写入 exe 图标"
   else
-    warn "本机未装 resedit / rcedit：请在 Windows 打包机上对 $exe 执行一次"
+    warn "resedit 与 rcedit 均不可用：请在 Windows 打包机上对 $exe 执行一次"
     warn "  powershell -ExecutionPolicy Bypass -File set-icon.ps1"
     warn "（脚本与 app-icon.ico 已放在输出目录，用于替换任务栏/标题栏图标）"
   fi
   cat "$exe" "$pkg" > "$exe.tmp"
   mv "$exe.tmp" "$exe"
-  echo "    已将应用包内嵌到 $app_name.exe（无独立 package.nw）"
-  zip_out "$out" "$OUT_WIN/SFTP-for-macOS-win"
-  echo "    完成: $out"
+  echo "    已将应用包内嵌到 $VERSION.exe（无独立 package.nw）"
+  zip_out "$out" "$OUT_WIN/$VERSION" 1
+  echo "    完成: $out 与 $OUT_WIN/$VERSION.zip"
 }
 
 # ---------- Linux ----------
 build_linux() {
-  local nw="$1" out="$OUT_LINUX/sftp-dektop" bin="$OUT_LINUX/sftp-dektop/sftp-dektop" pkg="$STAGE/package.nw"
-  log "打包 Linux: $nw"
+  local nw="$1" out="$OUT_LINUX/$VERSION" bin="$OUT_LINUX/$VERSION/$VERSION" pkg="$STAGE/package.nw"
+  log "打包 Linux: $nw -> $out"
   clean_dir "$OUT_LINUX"
+  mkdir -p "$out"
   copy_tree "$nw" "$out"
+  prune_locales "$out"
   # 与 Windows 相同：应用 zip 只生成到临时目录，再追加到可执行文件末尾，
   # 分发目录里不出现独立的 package.nw
   make_package_nw "$pkg"
@@ -203,39 +245,39 @@ build_linux() {
   cat "$bin" "$pkg" > "$bin.tmp"
   mv "$bin.tmp" "$bin"
   chmod +x "$bin"
-  echo "    已将应用包内嵌到 sftp-dektop（无独立 package.nw）"
+  echo "    已将应用包内嵌到 ${VERSION}（无独立 package.nw）"
   cp assets/app-icon-512.png "$out/app-icon.png"
-  cat > "$out/install-desktop.sh" <<'SH'
+  cat > "$out/install-desktop.sh" <<SH
 #!/usr/bin/env bash
 # 把图标与启动项装进当前用户的桌面环境
 set -e
-DIR="$(cd "$(dirname "$0")" && pwd)"
-mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps"
-cp "$DIR/app-icon.png" "$HOME/.local/share/icons/hicolor/512x512/apps/sftp-dektop.png"
-cat > "$HOME/.local/share/applications/sftp-dektop.desktop" <<EOF
+DIR="\$(cd "\$(dirname "\$0")" && pwd)"
+mkdir -p "\$HOME/.local/share/applications" "\$HOME/.local/share/icons/hicolor/512x512/apps"
+cp "\$DIR/app-icon.png" "\$HOME/.local/share/icons/hicolor/512x512/apps/sftp-dektop.png"
+cat > "\$HOME/.local/share/applications/sftp-dektop.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=SFTP Dstktop - for Linux
+Name=$APP_NAME_LINUX
 Comment=SFTP client built with NW.js
-Exec=$DIR/sftp-dektop
+Exec=\$DIR/$VERSION
 Icon=sftp-dektop
 Categories=Network;FileTransfer;
 Terminal=false
 EOF
 if command -v update-desktop-database >/dev/null 2>&1; then
-  update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+  update-desktop-database "\$HOME/.local/share/applications" 2>/dev/null || true
 fi
-echo "已安装桌面图标与启动项：$HOME/.local/share/applications/sftp-dektop.desktop"
+echo "已安装桌面图标与启动项：\$HOME/.local/share/applications/sftp-dektop.desktop"
 SH
   chmod +x "$out/install-desktop.sh"
-  cat > "$out/run.sh" <<'SH'
+  cat > "$out/run.sh" <<SH
 #!/usr/bin/env bash
-DIR="$(cd "$(dirname "$0")" && pwd)"
-exec "$DIR/sftp-dektop" "$@"
+DIR="\$(cd "\$(dirname "\$0")" && pwd)"
+exec "\$DIR/$VERSION" "\$@"
 SH
   chmod +x "$out/run.sh"
-  zip_out "$out" "$OUT_LINUX/sftp-dektop-linux"
-  echo "    完成: $out"
+  zip_out "$out" "$OUT_LINUX/$VERSION" 1
+  echo "    完成: $out 与 $OUT_LINUX/$VERSION.zip"
   echo "    图形界面图标：在目标机器执行 bash $out/install-desktop.sh"
 }
 

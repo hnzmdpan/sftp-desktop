@@ -11,30 +11,21 @@
  * - 项目所有业务脚本均以 IIFE 封装，跨文件只通过 window/scope 上的显式属性通信，
  *   因此可安全启用顶层标识符混淆（mangle.toplevel）与顶层压缩（compress.toplevel）。
  * - 不处理 node_modules（第三方依赖）与 js/donate-qr.js（纯 base64 图片数据）。
- * - 优先从项目 node_modules 加载 terser，其次复用参考项目里的 terser。
+ * - 从项目自带 vendor/node_modules/terser 加载，不依赖任何其他项目目录。
  */
 'use strict';
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
 function loadTerser() {
-  const candidates = [
-    path.resolve(__dirname, '..', 'node_modules', 'terser'),
-    path.join(os.homedir(), 'project', 'nwjs', 'printer desktop', 'node_modules', 'terser'),
-  ];
-  const envProjects = (process.env.NWJS_PROJECTS || '').split(path.delimiter).filter(Boolean);
-  for (const p of envProjects) {
-    candidates.push(path.join(path.expanduser(p), 'node_modules', 'terser'));
+  const local = path.resolve(__dirname, '..', 'vendor', 'node_modules', 'terser');
+  try {
+    return require(local);
+  } catch (e) {
+    console.error('未找到 terser：请确认项目内 ' + local + ' 存在（或执行 npm i -D terser 后复制到 vendor/node_modules）');
+    process.exit(1);
   }
-  for (const p of candidates) {
-    try {
-      return require(p);
-    } catch (e) { /* 继续找下一个 */ }
-  }
-  console.error('未找到 terser：请执行 npm i -D terser，或设置 NWJS_PROJECTS 指向含 terser 的项目');
-  process.exit(1);
 }
 
 const dir = process.argv[2];
