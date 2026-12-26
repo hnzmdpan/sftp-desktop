@@ -1,0 +1,7 @@
+/*!
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 hnzmdpan
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ */
+.req { color: var(--error); font-weight: 600; }
+#groupName { height: 34px; }

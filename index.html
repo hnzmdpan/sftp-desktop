@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 hnzmdpan
+  Licensed under the MIT License. See LICENSE in the project root for details.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>SFTP Dstktop</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/tag-colors.css">
+</head>
+<body>
+  <div class="window">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">⇅</div>
+        <div class="brand-text">
+          <div class="brand-name">SFTP Dstktop</div>
+          <div class="brand-sub">for Macos</div>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <span>服务器</span>
+        <span class="count" id="serverCount">0</span>
+      </div>
+
+      <div class="server-search">
+        <input type="search" id="serverSearch" placeholder="搜索名称 / IP / 帐号 / 标签" spellcheck="false" autocomplete="off">
+      </div>
+
+      <div class="tag-filter-bar hidden" id="tagFilterBar"></div>
+
+      <ul class="server-list" id="serverList"></ul>
+
+      <div class="server-filter-empty hidden" id="serverFilterEmpty">没有匹配的服务器</div>
+
+      <div class="sidebar-empty" id="sidebarEmpty">
+        还没有服务器<br>
+        <span>通过菜单「服务器 → 添加服务器」新增</span>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-secondary" id="btnAdd">＋ 添加服务器</button>
+        <div class="shortcut">⌘N</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="tabbar" id="tabbar">
+        <div class="tab-strip" id="tabStrip">
+          <div class="tab active" data-tab="home"><span class="tab-label">服务器</span></div>
+        </div>
+        <div class="tabbar-menu" id="tabMenuWrap">
+          <button class="tab-menu-btn" id="tabMenuBtn" type="button" title="全部标签页" aria-haspopup="true" aria-expanded="false">▾<span class="tab-menu-count" id="tabMenuCount"></span></button>
+          <div class="tab-dropdown hidden" id="tabDropdown"></div>
+        </div>
+      </div>
+
+      <div class="tab-panels" id="tabPanels">
+        <section class="tab-panel active" data-panel="home">
+          <header class="toolbar">
+            <div class="toolbar-title" id="toolbarTitle">服务器</div>
+            <div class="toolbar-tip">双击左侧服务器可连接并打开新标签页</div>
+          </header>
+
+          <section class="empty-state" id="welcome">
+            <div class="empty-icon">⇅</div>
+            <h1>开始使用 SFTP Dstktop</h1>
+            <p>添加一台服务器，即可在这里管理连接信息。</p>
+            <div class="steps">
+              <div class="step"><span class="step-no">1</span> 点击屏幕顶部菜单栏的「服务器」</div>
+              <div class="step"><span class="step-no">2</span> 选择「添加服务器…」，或按 ⌘N</div>
+              <div class="step"><span class="step-no">3</span> 双击左侧服务器，连接并浏览家目录</div>
+            </div>
+            <button class="btn btn-primary" id="btnAddWelcome">添加服务器…</button>
+          </section>
+
+          <section class="detail hidden" id="detail">
+            <div class="detail-head">
+              <div class="detail-icon">🖥</div>
+              <div>
+                <div class="detail-name" id="detailName"></div>
+                <div class="detail-sub" id="detailSub"></div>
+              </div>
+            </div>
+            <div class="card-label">连接信息</div>
+            <dl class="fields">
+              <div class="field"><dt>服务器 IP</dt><dd id="fieldHost"></dd></div>
+              <div class="field"><dt>端口</dt><dd id="fieldPort"></dd></div>
+              <div class="field"><dt>帐号</dt><dd id="fieldUser"></dd></div>
+              <div class="field"><dt id="fieldAuthLabel">密码</dt><dd id="fieldPass"><span class="masked">••••••••</span><button class="link-btn" id="btnTogglePass">显示</button></dd></div>
+              <div class="field"><dt>标签</dt><dd id="fieldTags"><span class="plain">—</span></dd></div>
+              <div class="field"><dt>添加时间</dt><dd id="fieldTime"></dd></div>
+            </dl>
+            <div class="detail-actions">
+              <button class="btn btn-danger" id="btnDelete">删除服务器</button>
+              <button class="btn btn-secondary" id="btnTagsAction">编辑标签…</button>
+              <button class="btn btn-primary" id="btnEdit">编辑服务器…</button>
+            </div>
+          </section>
+        </section>
+      </div>
+
+      <div class="h-splitter" id="bottomSplitter" title="拖动上下调整传输面板高度（双击恢复默认）"></div>
+      <section class="transfer-panel" id="transferPanel">
+        <header class="transfer-head">
+          <span class="transfer-title">传输队列</span>
+          <span class="transfer-summary" id="transferSummary">暂无传输任务</span>
+          <button class="link-btn" id="btnClearTransfers">清除已完成</button>
+        </header>
+        <div class="transfer-list" id="transferList"></div>
+      </section>
+
+      <footer class="statusbar">
+        <span id="statusText">就绪</span>
+        <span class="status-path" id="dataPath"></span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="js/app-title.js"></script>
+  <script src="js/app-version.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/prefs.js"></script>
+  <script src="js/fileicons.js"></script>
+  <script src="js/sftp-client.js"></script>
+  <script src="js/transfer.js"></script>
+  <script src="js/transfers.js"></script>
+  <script src="js/menu.js"></script>
+  <script src="js/tabs.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

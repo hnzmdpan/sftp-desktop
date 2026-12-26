@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 hnzmdpan
+  Licensed under the MIT License. See LICENSE in the project root for details.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>添加服务器</title>
+  <link rel="stylesheet" href="css/add-server.css">
+</head>
+<body>
+  <div class="dialog">
+    <header class="dialog-head">
+      <h1 id="dialogTitle">添加服务器</h1>
+      <p id="dialogSubtitle">填写 SFTP 服务端的连接信息</p>
+    </header>
+
+    <form id="form" novalidate autocomplete="off">
+      <div class="form-row" id="row-name">
+        <label for="name">名称（可选）</label>
+        <input type="text" id="name" name="name" placeholder="例如：阿里云生产机" maxlength="60" spellcheck="false" autocomplete="off">
+        <div class="error" id="err-name"></div>
+      </div>
+
+      <div class="form-row" id="row-host">
+        <label for="host">服务器 IP</label>
+        <input type="text" id="host" name="host" placeholder="例如 192.168.1.10" spellcheck="false" autocomplete="off">
+        <div class="error" id="err-host"></div>
+      </div>
+
+      <div class="form-row" id="row-port">
+        <label for="port">端口</label>
+        <input type="text" id="port" name="port" value="22" inputmode="numeric" spellcheck="false" autocomplete="off">
+        <div class="error" id="err-port"></div>
+      </div>
+
+      <div class="form-row" id="row-username">
+        <label for="username">帐号</label>
+        <input type="text" id="username" name="username" placeholder="登录用户名" spellcheck="false" autocomplete="off">
+        <div class="error" id="err-username"></div>
+      </div>
+
+      <div class="form-row" id="row-authType">
+        <label for="authType">登录方式</label>
+        <select id="authType" name="authType">
+          <option value="password">密码</option>
+          <option value="key">密钥</option>
+        </select>
+        <div class="error" id="err-authType"></div>
+      </div>
+
+      <div class="form-row" id="row-password">
+        <label for="password">密码</label>
+        <div class="password-wrap">
+          <input type="password" id="password" name="password" placeholder="登录密码" autocomplete="new-password">
+          <button type="button" class="reveal" id="btnReveal" title="显示密码">显示</button>
+        </div>
+        <div class="error" id="err-password"></div>
+      </div>
+
+      <div class="form-row hidden" id="row-privateKey">
+        <label for="privateKey">密钥文件</label>
+        <div class="key-wrap">
+          <input type="text" id="privateKey" name="privateKey" value="~/.ssh/id_rsa" placeholder="私钥文件路径" spellcheck="false" autocomplete="off">
+          <button type="button" class="browse" id="btnBrowseKey" title="选择私钥文件">浏览…</button>
+        </div>
+        <div class="hint">默认 ~/.ssh/id_rsa，可手改路径，或点「浏览…」选择私钥文件</div>
+        <div class="error" id="err-privateKey"></div>
+      </div>
+
+      <div class="dialog-note" id="dialogNote">连接信息保存在本机 SQLite 数据库（sftp.sqlite），其中 IP、账号、密码加密存储，读取时自动解密；密钥方式只保存私钥文件路径，不保存私钥内容。</div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="btnCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="btnSave">添加</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="js/store.js"></script>
+  <script src="js/add-server.js"></script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+/*!
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 hnzmdpan
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ */
+/* 标签颜色板：标签名 → 稳定颜色索引（由 TagStore.colorIndex 分配）
+ * 同一标签在所有位置使用同一背景色，不同标签优先使用不同颜色。 */
+
+:root {
+  --tag-0-bg: #dbeafe;  --tag-0-fg: #1e40af;
+  --tag-1-bg: #dcfce7;  --tag-1-fg: #166534;
+  --tag-2-bg: #fef3c7;  --tag-2-fg: #92400e;
+  --tag-3-bg: #f3e8ff;  --tag-3-fg: #6b21a8;
+  --tag-4-bg: #fce7f3;  --tag-4-fg: #9d174d;
+  --tag-5-bg: #cffafe;  --tag-5-fg: #155e75;
+  --tag-6-bg: #ffedd5;  --tag-6-fg: #9a3412;
+  --tag-7-bg: #e0e7ff;  --tag-7-fg: #3730a3;
+  --tag-8-bg: #ccfbf1;  --tag-8-fg: #115e59;
+  --tag-9-bg: #ffe4e6;  --tag-9-fg: #9f1239;
+  --tag-10-bg: #ecfccb; --tag-10-fg: #3f6212;
+  --tag-11-bg: #e2e8f0; --tag-11-fg: #334155;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tag-0-bg: rgba(59, 130, 246, .24);  --tag-0-fg: #93c5fd;
+    --tag-1-bg: rgba(34, 197, 94, .22);   --tag-1-fg: #86efac;
+    --tag-2-bg: rgba(245, 158, 11, .22);  --tag-2-fg: #fcd34d;
+    --tag-3-bg: rgba(168, 85, 247, .24);  --tag-3-fg: #d8b4fe;
+    --tag-4-bg: rgba(236, 72, 153, .22);  --tag-4-fg: #f9a8d4;
+    --tag-5-bg: rgba(6, 182, 212, .22);   --tag-5-fg: #67e8f9;
+    --tag-6-bg: rgba(249, 115, 22, .22);  --tag-6-fg: #fdba74;
+    --tag-7-bg: rgba(99, 102, 241, .24);  --tag-7-fg: #a5b4fc;
+    --tag-8-bg: rgba(20, 184, 166, .22);  --tag-8-fg: #5eead4;
+    --tag-9-bg: rgba(244, 63, 94, .22);   --tag-9-fg: #fda4af;
+    --tag-10-bg: rgba(132, 204, 22, .22); --tag-10-fg: #bef264;
+    --tag-11-bg: rgba(148, 163, 184, .24);--tag-11-fg: #cbd5e1;
+  }
+}
+
+.server-tag {
+  display: inline-flex; align-items: center;
+  max-width: 100%; height: 17px; padding: 0 6px;
+  border-radius: 4px;
+  font-size: 10px; font-weight: 550; line-height: 1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  user-select: none;
+}
+.tag-c-0  { background: var(--tag-0-bg);  color: var(--tag-0-fg); }
+.tag-c-1  { background: var(--tag-1-bg);  color: var(--tag-1-fg); }
+.tag-c-2  { background: var(--tag-2-bg);  color: var(--tag-2-fg); }
+.tag-c-3  { background: var(--tag-3-bg);  color: var(--tag-3-fg); }
+.tag-c-4  { background: var(--tag-4-bg);  color: var(--tag-4-fg); }
+.tag-c-5  { background: var(--tag-5-bg);  color: var(--tag-5-fg); }
+.tag-c-6  { background: var(--tag-6-bg);  color: var(--tag-6-fg); }
+.tag-c-7  { background: var(--tag-7-bg);  color: var(--tag-7-fg); }
+.tag-c-8  { background: var(--tag-8-bg);  color: var(--tag-8-fg); }
+.tag-c-9  { background: var(--tag-9-bg);  color: var(--tag-9-fg); }
+.tag-c-10 { background: var(--tag-10-bg); color: var(--tag-10-fg); }
+.tag-c-11 { background: var(--tag-11-bg); color: var(--tag-11-fg); }

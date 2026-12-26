@@ -1,0 +1,119 @@
+/*!
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 hnzmdpan
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ */
+:root {
+  --bg: #f7f8fa;
+  --border: #e2e4e8;
+  --text: #1d1d1f;
+  --text-2: #6e7278;
+  --text-3: #9a9ea5;
+  --accent: #0a7cff;
+  --accent-hover: #0969da;
+  --input-bg: #ffffff;
+  --error: #d64545;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #242528;
+    --border: #3a3c41;
+    --text: #f2f3f5;
+    --text-2: #a1a5ac;
+    --text-3: #757a82;
+    --accent: #4a9eff;
+    --accent-hover: #6cb0ff;
+    --input-bg: #2e3034;
+    --error: #ff6b6b;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC", sans-serif;
+  font-size: 13px; color: var(--text); background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  user-select: none; cursor: default;
+}
+
+.dialog { display: flex; flex-direction: column; height: 100vh; padding: 18px 26px 16px; }
+.dialog-head { margin-bottom: 14px; }
+.dialog-head h1 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+.dialog-head p { margin: 0; font-size: 11.5px; color: var(--text-3); }
+
+form { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+form::-webkit-scrollbar { display: none; }
+.form-row { margin-bottom: 8px; }
+.form-row.hidden { display: none; }
+.form-row label { display: block; font-size: 11.5px; font-weight: 550; color: var(--text-2); margin-bottom: 4px; }
+
+input[type="text"], input[type="password"], select {
+  width: 100%; height: 32px; padding: 0 10px;
+  font-family: inherit; font-size: 12.5px; color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--border); border-radius: 6px; outline: none;
+  transition: border-color .12s, box-shadow .12s;
+  user-select: text;
+}
+select {
+  cursor: default;
+  -webkit-appearance: none; appearance: none;
+  padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%),
+                    linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 14px, calc(100% - 11px) 14px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+input::placeholder { color: var(--text-3); }
+input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(10, 124, 255, .14); }
+.form-row.invalid input, .form-row.invalid select { border-color: var(--error); }
+.form-row.invalid input:focus, .form-row.invalid select:focus { box-shadow: 0 0 0 3px rgba(214, 69, 69, .13); }
+.error { min-height: 16px; font-size: 10.5px; line-height: 14px; color: var(--error); padding-top: 2px; }
+.hint { font-size: 10.5px; line-height: 14px; color: var(--text-3); padding-top: 2px; }
+
+.password-wrap { position: relative; }
+.password-wrap input { padding-right: 52px; }
+.reveal {
+  position: absolute; right: 5px; top: 4px; height: 24px;
+  border: none; background: transparent; color: var(--accent);
+  font-family: inherit; font-size: 11px; padding: 0 7px; cursor: default;
+}
+.reveal:hover { text-decoration: underline; }
+
+.key-wrap { position: relative; }
+.key-wrap input { padding-right: 66px; }
+.browse {
+  position: absolute; right: 4px; top: 4px; height: 24px;
+  border: 1px solid var(--border); border-radius: 4px;
+  background: var(--bg); color: var(--text-2);
+  font-family: inherit; font-size: 11px; padding: 0 8px; cursor: default;
+}
+.browse:hover { color: var(--accent); border-color: var(--accent); }
+
+.dialog-note {
+  font-size: 10.5px; color: var(--text-3); line-height: 1.45;
+  padding: 7px 0 0; border-top: 1px solid var(--border); margin-top: auto;
+}
+
+.dialog-actions {
+  display: flex; justify-content: flex-end; gap: 8px; padding-top: 10px;
+}
+
+.btn {
+  border: 1px solid transparent; border-radius: 6px;
+  padding: 6px 16px; font-size: 12px; font-family: inherit; cursor: default;
+  min-width: 72px;
+}
+.btn:active { transform: translateY(.5px); }
+.btn:disabled { opacity: .45; }
+.btn:disabled:active { transform: none; }
+.btn-primary { background: var(--accent); color: #fff; font-weight: 550; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-secondary { background: var(--input-bg); border-color: var(--border); color: var(--text); }
+.btn-secondary:hover { background: rgba(0, 0, 0, .04); }

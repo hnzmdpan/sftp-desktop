@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 hnzmdpan
+  Licensed under the MIT License. See LICENSE in the project root for details.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>收藏夹管理</title>
+  <link rel="stylesheet" href="css/add-server.css">
+  <link rel="stylesheet" href="css/favorite-manager.css">
+</head>
+<body>
+  <div class="fm-window">
+    <aside class="fm-sidebar">
+      <div class="fm-side-head">
+        <span>服务器</span>
+        <span class="fm-side-count" id="serverCount">0</span>
+      </div>
+      <div class="fm-server-list" id="serverList"></div>
+    </aside>
+
+    <main class="fm-main">
+      <header class="fm-head">
+        <div class="fm-head-text">
+          <div class="fm-title" id="fmTitle">收藏夹管理</div>
+          <div class="fm-sub" id="fmSub">选择左侧服务器查看其收藏</div>
+        </div>
+        <div class="fm-head-actions">
+          <button type="button" class="fm-btn fm-add-btn" id="btnAdd" title="为当前选中服务器添加收藏">添加…</button>
+          <button type="button" class="fm-btn fm-clear-btn danger" id="btnClearAll" title="清除当前选中服务器下的全部收藏">清除全部收藏</button>
+        </div>
+      </header>
+
+      <div class="fm-table-wrap" id="tableWrap"></div>
+      <div class="fm-status" id="status"></div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="btnClose">关闭</button>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/store.js"></script>
+  <script src="js/favorite-manager.js"></script>
+</body>
+</html>

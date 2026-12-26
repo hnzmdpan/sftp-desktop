@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 hnzmdpan
+  Licensed under the MIT License. See LICENSE in the project root for details.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>收藏</title>
+  <link rel="stylesheet" href="css/add-server.css">
+  <link rel="stylesheet" href="css/favorite.css">
+</head>
+<body>
+  <div class="dialog">
+    <header class="dialog-head">
+      <h1>收藏</h1>
+      <p>保存当前本地与远程目录组合，方便一键切换</p>
+    </header>
+
+    <form id="form" novalidate autocomplete="off">
+      <div class="form-row" id="row-localPath">
+        <label for="localPath">本地路径 <span class="req">*</span></label>
+        <input type="text" id="localPath" name="localPath" spellcheck="false" autocomplete="off">
+        <div class="error" id="err-localPath"></div>
+      </div>
+
+      <div class="form-row" id="row-remotePath">
+        <label for="remotePath">远程服务器路径 <span class="req">*</span></label>
+        <input type="text" id="remotePath" name="remotePath" spellcheck="false" autocomplete="off">
+        <div class="error" id="err-remotePath"></div>
+      </div>
+
+      <div class="form-row" id="row-title">
+        <label for="favTitle">标题 <span class="req">*</span></label>
+        <input type="text" id="favTitle" name="favTitle" maxlength="80" spellcheck="false" autocomplete="off">
+        <div class="error" id="err-title"></div>
+      </div>
+
+      <div class="dialog-note">收藏按服务器保存；点旁边下拉按钮可快速切换，列表按使用量与收藏日期倒序排列。</div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="btnCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="btnSave">收藏</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="js/store.js"></script>
+  <script src="js/favorite.js"></script>
+</body>
+</html>

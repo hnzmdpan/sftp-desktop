@@ -1,0 +1,29 @@
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 hnzmdpan
+  Licensed under the MIT License. See LICENSE in the project root for details.
+-->
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#688cff"/>
+      <stop offset="1" stop-color="#2636a8"/>
+    </linearGradient>
+    <clipPath id="round"><rect x="48" y="48" width="928" height="928" rx="224"/></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect x="48" y="48" width="928" height="928" fill="url(#bg)"/>
+    <ellipse cx="510" cy="-255" rx="770" ry="465" fill="#ffffff" opacity="0.085"/>
+  </g>
+  <rect x="48" y="48" width="928" height="928" rx="224" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="6"/>
+  <g fill="#ffffff" fill-opacity="0.88">
+    <path d="M312 296 H660" stroke="#ffffff" stroke-opacity="0.88" stroke-width="26" stroke-linecap="round"/>
+    <path d="M720 322 l-56 -46 v92 z"/>
+    <path d="M712 424 H364" stroke="#ffffff" stroke-opacity="0.88" stroke-width="26" stroke-linecap="round"/>
+    <path d="M304 424 l56 -46 v92 z"/>
+  </g>
+  <text x="512" y="700" text-anchor="middle" dominant-baseline="central"
+        font-family="Arial Rounded MT Bold, Arial Black, Helvetica, sans-serif"
+        font-size="330" font-weight="bold" letter-spacing="-8" fill="#ffffff">sftp</text>
+</svg>

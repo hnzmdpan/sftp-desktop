@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 hnzmdpan
+  Licensed under the MIT License. See LICENSE in the project root for details.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>新建分组</title>
+  <link rel="stylesheet" href="css/add-server.css">
+  <link rel="stylesheet" href="css/group.css">
+</head>
+<body>
+  <div class="dialog">
+    <header class="dialog-head">
+      <h1>新建分组</h1>
+      <p>在左侧服务器列表中按分组归类服务器</p>
+    </header>
+
+    <form id="form" novalidate autocomplete="off">
+      <div class="form-row" id="row-name">
+        <label for="groupName">分组名 <span class="req">*</span></label>
+        <input type="text" id="groupName" name="groupName" placeholder="例如：生产环境" maxlength="40" spellcheck="false" autocomplete="off">
+        <div class="error" id="err-name"></div>
+      </div>
+
+      <div class="dialog-note">创建后可在服务器条目上右键，选择「移动到分组」将其归入该分组。</div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="btnCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="btnSave">创建</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="js/store.js"></script>
+  <script src="js/group.js"></script>
+</body>
+</html>

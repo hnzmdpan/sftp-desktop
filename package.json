@@ -1,0 +1,44 @@
+{
+  "name": "sftp-dektop",
+  "version": "0.1.0",
+  "description": "SFTP client for macOS built with NW.js",
+  "license": "MIT",
+  "main": "index.html",
+  "window": {
+    "title": "SFTP Dstktop",
+    "width": 1000,
+    "height": 660,
+    "min_width": 780,
+    "min_height": 500,
+    "position": "center",
+    "resizable": true,
+    "frame": true,
+    "show": true,
+    "icon": "assets/app-icon.png"
+  },
+  "scripts": {
+    "start": "bash scripts/run.sh",
+    "build": "bash build.command",
+    "build:mac": "bash scripts/build.sh mac",
+    "build:win": "bash scripts/build.sh win",
+    "build:linux": "bash scripts/build.sh linux",
+    "build:zip": "bash scripts/build.sh all --zip",
+    "install:nw": "node scripts/install-nw.js",
+    "install:nw:mac": "node scripts/install-nw.js mac",
+    "install:nw:win": "node scripts/install-nw.js win",
+    "install:nw:linux": "node scripts/install-nw.js linux",
+    "install:nw:all": "node scripts/install-nw.js all"
+  },
+  "nwjs": {
+    "version": "0.121.0",
+    "sdk": true,
+    "targets": {
+      "mac": "osx-arm64",
+      "win": "win-x64",
+      "linux": "linux-x64"
+    }
+  },
+  "dependencies": {
+    "ssh2": "^2.0.0"
+  }
+}

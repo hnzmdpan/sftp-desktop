@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 hnzmdpan
+  Licensed under the MIT License. See LICENSE in the project root for details.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>分组管理</title>
+  <link rel="stylesheet" href="css/add-server.css">
+  <link rel="stylesheet" href="css/group-manager.css">
+</head>
+<body>
+  <div class="dialog">
+    <header class="dialog-head">
+      <h1>分组管理</h1>
+      <p>可对每个分组改名或删除；删除分组时其下服务器会自动归到「未分组」</p>
+    </header>
+
+    <div class="gm-list" id="groupList"></div>
+    <div class="gm-status" id="status"></div>
+
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-secondary" id="btnClose">关闭</button>
+    </div>
+  </div>
+
+  <script src="js/store.js"></script>
+  <script src="js/group-manager.js"></script>
+</body>
+</html>

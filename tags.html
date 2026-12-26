@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: MIT
+  Copyright (c) 2026 hnzmdpan
+  Licensed under the MIT License. See LICENSE in the project root for details.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>标签</title>
+  <link rel="stylesheet" href="css/add-server.css">
+  <link rel="stylesheet" href="css/tag-colors.css">
+  <link rel="stylesheet" href="css/tags.css">
+</head>
+<body>
+  <div class="dialog">
+    <header class="dialog-head">
+      <h1>标签</h1>
+      <p id="serverTitle">为服务器设置标签，方便按标签识别</p>
+    </header>
+
+    <form id="form" novalidate autocomplete="off">
+      <div class="form-row" id="row-tags">
+        <label for="tagInput">标签（多个之间用空格分开）</label>
+        <input type="text" id="tagInput" name="tags" placeholder="例如：生产 数据库 华东" spellcheck="false" autocomplete="off">
+        <div class="error" id="err-tags"></div>
+      </div>
+
+      <div class="tag-preview-wrap">
+        <div class="preview-label">预览</div>
+        <div class="tag-preview" id="tagPreview"></div>
+      </div>
+
+      <div class="dialog-note">留空可清除该服务器的所有标签；相同标签在不同服务器上会显示相同背景色。</div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="btnCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="btnSave">保存</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="js/store.js"></script>
+  <script src="js/tags.js"></script>
+</body>
+</html>
