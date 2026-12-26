@@ -3,15 +3,14 @@
  * Copyright (c) 2026 hnzmdpan
  * Licensed under the MIT License. See LICENSE in the project root for details.
  */
-/* 系统文件图标（按平台分目录的静态 PNG 包，运行时不调外部进程）
- * icons/mac/     macOS Finder 图标（NSWorkspace + UTType 导出）
- * icons/win/     Windows 资源管理器图标（SHGetFileInfo 按扩展名导出）
- * icons/linux/   Linux 图标主题（Gtk/Gio 按 MIME 导出），可再细分为 icons/linux/<主题名>/
- * 三套包命名规则完全一致：_folder.png / _generic.png / ext_<小写扩展名>.png，
- * 扩展名清单见 icons/extensions.txt，生成脚本见 scripts/gen-icons-{mac,win,linux}.*。
- * 本地栏与远程栏共用同一套图标；运行时只做「平台 → 目录」+「扩展名 → 文件」映射，
- * 不启动任何外部进程，因此不会触发 macOS Gatekeeper 之类的签名／权限弹窗。
- * 回退链：本平台对应图标 → 本平台 _generic.png → icons/mac/_generic.png（保底不破图）。
+/* 系统文件图标（PNG 包映射：文件 → 图标路径）
+ * 默认内置包 icons/mac/（macOS Finder 图标，NSWorkspace + UTType 导出）；
+ * Windows 启动时由 js/icon-cache.js 调用系统 Shell 按本机文件关联导出图标，
+ * 缓存到 ~/.sftp-dektop/icons/ 后通过 setBase() 切换为该目录。
+ * 命名规则一致：_folder.png / _generic.png / ext_<小写扩展名>.png，
+ * 扩展名清单见 icons/extensions.txt，脚本见 assets/shell-icons.ps1 与 scripts/gen-icons-*。
+ * 本地栏与远程栏共用同一套图标；运行时只做路径映射，不阻塞界面。
+ * 回退链：当前 base 对应图标 → 当前 base _generic.png → icons/mac 对应图标 → icons/mac/_generic.png。
  */
 (function (scope) {
   'use strict';
@@ -62,7 +61,9 @@
 
   function srcFor(f) { return BASE + iconFile(keyFor(f)); }
 
-  /* 某个 key 的候选 src 列表：主题包 → 平台通用包 → 各自的 _generic.png → mac 的 _generic.png */
+  /* 某个 key 的候选 src 列表：
+   * 当前平台/主题包的具体图标 → 当前平台通用图标 →
+   * macOS 图标包的具体图标（跨平台兜底，保证文件夹与各扩展名有区分）→ macOS 通用图标（最终保底） */
   function candidates(key) {
     var file = iconFile(key);
     var bases = [BASE];
@@ -71,6 +72,7 @@
     function add(p) { if (out.indexOf(p) < 0) out.push(p); }
     bases.forEach(function (b) { add(b + file); });
     bases.forEach(function (b) { add(b + '_generic.png'); });
+    add('icons/mac/' + file);
     add('icons/mac/_generic.png');
     return out;
   }
@@ -99,10 +101,18 @@
     }
   }
 
+  function setBase(next) {
+    if (!next) return;
+    BASE = String(next);
+    if (BASE.charAt(BASE.length - 1) !== '/') BASE += '/';
+    scope.FileIcons.base = BASE;
+  }
+
   scope.FileIcons = {
     platform: PLATFORM,
     theme: THEME,
     base: BASE,
+    setBase: setBase,
     keyFor: keyFor,
     iconFile: iconFile,
     srcFor: srcFor,

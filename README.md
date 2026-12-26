@@ -101,7 +101,7 @@ Windows / Linux 自建菜单栏为「服务器 | 分组 | 收藏夹 | 帮助 | �
 
 #### 帮助
 
-`关于...`（显示 `version.txt` 中的构建版本）、`查看源代码`（调用系统浏览器打开 GitHub 仓库）。
+`关于...`（显示 `version.txt` 中的构建版本）、`查看源代码`（调用系统浏览器打开 GitHub 仓库）、`刷新图标icon`（强制重新从系统获取文件图标缓存，打开 `~/.sftp-dektop/icons/` 目录并提示重启，随后自动退出应用）。
 
 ![帮助菜单](docs/screenshots/04-menu-help.png)
 
@@ -117,13 +117,13 @@ Windows / Linux 自建菜单栏为「服务器 | 分组 | 收藏夹 | 帮助 | �
 
 `连接`、`修改…`、`标签…`、`移动到分组`（含分组子菜单）、`删除`。
 
-![image-20261226205851705](/Users/hnzmdpan/project/nwjs/sftp-desktop/docs/screenshots/image-20261226205851705.png)
+![image-20261226205851705](docs/screenshots/image-20261226205851705.png)
 
 #### 侧栏空白处右键
 
 `新建分组…`。
 
-![image-20261226210231039](/Users/hnzmdpan/project/nwjs/sftp-desktop/docs/screenshots/image-20261226210231039.png)
+![image-20261226210231039](docs/screenshots/image-20261226210231039.png)
 
 #### 收藏夹下拉列表
 
@@ -174,3 +174,4 @@ Windows / Linux 自建菜单栏为「服务器 | 分组 | 收藏夹 | 帮助 | �
 ## 打包与分发
 
 - 完整命令与产物说明见 [打包命令说明.md](打包命令说明.md)。
+- 文件列表图标在程序启动时按当前操作系统动态获取并缓存到 `~/.sftp-dektop/icons/`（Windows 用 PowerShell + `SHGetFileInfo` 跟随本机文件关联，macOS 用 `swift` + `NSWorkspace` 跟随 Finder 图标，Linux 用 `python3-gi` + GTK 跟随当前图标主题；7 天自动刷新，删除目录或通过「帮助 → 刷新图标icon」即可重建），因此 `.csv`、`.sql`、`.txt` 等会显示本机实际关联程序的图标；首次生成前与异常时回退到随包内置的 `icons/mac/` 图标包。

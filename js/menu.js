@@ -440,6 +440,55 @@
     }
   }
 
+  /* 在系统文件管理器中打开图标缓存目录 */
+  function openIconDir(dir) {
+    if (!dir) return;
+    try {
+      if (typeof nw !== 'undefined' && nw.Shell && nw.Shell.openItem) {
+        nw.Shell.openItem(dir);
+        return;
+      }
+    } catch (e) { /* 回退到 showItemInFolder */ }
+    try {
+      if (typeof nw !== 'undefined' && nw.Shell && nw.Shell.showItemInFolder) {
+        nw.Shell.showItemInFolder(dir);
+        return;
+      }
+    } catch (e2) { /* 回退到系统命令 */ }
+    try {
+      var cp = require('child_process');
+      var cmd = isMac ? 'open "' + dir + '"'
+        : (process.platform === 'win32' ? 'explorer.exe "' + dir + '"' : 'xdg-open "' + dir + '"');
+      cp.exec(cmd);
+    } catch (e3) { /* 忽略 */ }
+  }
+
+  /* 「刷新图标icon」：强制从本机系统重新获取图标 -> 打开缓存目录 -> 提示重启 -> 退出 */
+  var refreshingIcons = false;
+
+  function refreshIcons() {
+    if (refreshingIcons) return;
+    refreshingIcons = true;
+    var cache = scope.IconCache;
+
+    function complete(ok, message) {
+      refreshingIcons = false;
+      var dir = (cache && cache.cacheDir) || '';
+      if (dir) openIconDir(dir);
+      window.alert(ok
+        ? '刷新成功，请重启应用。\n\n图标缓存目录：' + dir
+        : '图标刷新未成功：' + (message || '未知错误') +
+          (dir ? '\n\n已打开图标缓存目录，请重启应用后重试。' : '\n\n请重启应用后重试。'));
+      try { nw.App.quit(); } catch (e) { window.close(); }
+    }
+
+    if (!cache || typeof cache.refresh !== 'function') {
+      complete(false, '图标缓存模块不可用');
+      return;
+    }
+    cache.refresh(true, complete);
+  }
+
   function buildHelpMenu() {
     var m = new nw.Menu();
     m.append(new nw.MenuItem({
@@ -450,6 +499,11 @@
     m.append(new nw.MenuItem({
       label: '查看源代码',
       click: openSource
+    }));
+    m.append(new nw.MenuItem({ type: 'separator' }));
+    m.append(new nw.MenuItem({
+      label: '刷新图标icon',
+      click: refreshIcons
     }));
     return m;
   }
@@ -545,6 +599,7 @@
   scope.SFTPMenu = {
     openAddServer: openAddServer,
     openEditServer: openEditServer,
+    refreshIcons: refreshIcons,
     openNewGroup: openNewGroup,
     openGroupManager: openGroupManager,
     openFavoritesManager: openFavoritesManager,
