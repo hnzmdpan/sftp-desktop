@@ -8,7 +8,7 @@
   'use strict';
 
   if (window.AppTitle) window.AppTitle.apply();
-  var title = window.AppTitle ? window.AppTitle.get() : 'SFTP Dstktop';
+  var title = window.AppTitle ? window.AppTitle.get() : 'SFTP Desktop';
   document.title = '关于 ' + title;
 
   var nameEl = document.getElementById('aboutName');

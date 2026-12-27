@@ -36,7 +36,7 @@
       formEditId = null;
     }
     var url = 'add-server.html' + (editId ? '?edit=' + encodeURIComponent(editId) : '');
-    nw.Window.open(url, {
+    scope.ModalWindow.open(url, {
       title: editId ? '编辑服务器' : '添加服务器',
       width: 440,
       height: 680,
@@ -65,7 +65,7 @@
       }
       return;
     }
-    nw.Window.open('group.html', {
+    scope.ModalWindow.open('group.html', {
       title: '新建分组',
       width: 380,
       height: 260,
@@ -89,7 +89,7 @@
       }
       return;
     }
-    nw.Window.open('group-manager.html', {
+    scope.ModalWindow.open('group-manager.html', {
       title: '分组管理',
       width: 480,
       height: 460,
@@ -118,7 +118,7 @@
       } catch (e) { /* 窗口已关闭 */ }
       tagsWindow = null;
     }
-    nw.Window.open('tags.html?server=' + encodeURIComponent(serverId), {
+    scope.ModalWindow.open('tags.html?server=' + encodeURIComponent(serverId), {
       title: '标签',
       width: 440,
       height: 320,
@@ -143,7 +143,7 @@
       }
       return;
     }
-    nw.Window.open('favorite-manager.html', {
+    scope.ModalWindow.open('favorite-manager.html', {
       title: '收藏夹管理',
       width: 960,
       height: 520,
@@ -167,7 +167,7 @@
       }
       return;
     }
-    nw.Window.open('about.html', {
+    scope.ModalWindow.open('about.html', {
       title: '关于 ' + appTitle(),
       width: 400,
       height: 290,
@@ -191,7 +191,7 @@
       }
       return;
     }
-    nw.Window.open('donate.html', {
+    scope.ModalWindow.open('donate.html', {
       title: '打赏',
       width: 470,
       height: 470,
@@ -216,7 +216,7 @@
     var query = '?server=' + encodeURIComponent(serverId || '') +
       '&local=' + encodeURIComponent(localPath || '') +
       '&remote=' + encodeURIComponent(remotePath || '');
-    nw.Window.open('favorite.html' + query, {
+    scope.ModalWindow.open('favorite.html' + query, {
       title: '收藏',
       width: 440,
       height: 420,
@@ -418,7 +418,7 @@
     });
   }
 
-  function appTitle() { return scope.AppTitle ? scope.AppTitle.get() : 'SFTP Dstktop'; }
+  function appTitle() { return scope.AppTitle ? scope.AppTitle.get() : 'SFTP Desktop'; }
 
   var REPO_URL = (scope.AppTitle && scope.AppTitle.repoUrl) || 'https://github.com/hnzmdpan/sftp-desktop';
 

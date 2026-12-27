@@ -20,7 +20,7 @@ const { createRequire } = require('module');
 const exePath = process.argv[2];
 const iconPath = process.argv[3];
 const version = process.argv[4] || '0.1.0';
-const APP_NAME = 'SFTP Dstktop - for Windows';
+const APP_NAME = 'SFTP Desktop - for Windows';
 
 if (!exePath || !iconPath) {
   console.error('用法: patch-win-icon.js <exePath> <icoPath> [version]');

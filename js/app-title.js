@@ -3,12 +3,11 @@
  * Copyright (c) 2026 hnzmdpan
  * Licensed under the MIT License. See LICENSE in the project root for details.
  */
-/* 应用标题：基础名 SFTP Dstktop，启动时按当前运行平台追加 - for Windows/Macos/Linux；
- * 窗口标题栏末尾再追加开源仓库地址 */
+/* 应用标题：基础名 SFTP Desktop，启动时按当前运行平台追加 - for Windows/Macos/Linux */
 (function (scope) {
   'use strict';
 
-  var BASE = 'SFTP Dstktop';
+  var BASE = 'SFTP Desktop';
   var REPO_URL = 'https://github.com/hnzmdpan/sftp-desktop';
 
   function platform() {
@@ -24,8 +23,8 @@
 
   function get() { return BASE + ' - for ' + suffix(); }
 
-  /* 标题栏文案：平台后缀之后再追加仓库地址（侧栏/欢迎页/关于仍用 get()） */
-  function windowTitle() { return get() + ' ' + REPO_URL; }
+  /* 标题栏文案与 get() 一致（不再追加仓库地址；仓库地址仍保留在「帮助 → 查看源代码」中） */
+  function windowTitle() { return get(); }
 
   /* 启动时同步窗口标题、文档标题、侧栏品牌、欢迎页与「关于」菜单文案 */
   function apply() {

@@ -3,7 +3,7 @@
 # Copyright (c) 2026 hnzmdpan
 # Licensed under the MIT License. See LICENSE in the project root for details.
 # ============================================================
-# SFTP Dstktop —— 三平台一键打包
+# SFTP Desktop —— 三平台一键打包
 #
 # 直接双击本文件即可；或在项目根目录执行：
 #   ./build.command                 打 mac / win / linux 三个包
@@ -19,7 +19,7 @@
 #
 # 运行时由 scripts/find-nw.py 自动定位：只使用本项目 runtime/（可用 npm run install:nw:all 下载），
 # 不依赖任何其他项目目录。
-# 产物：dist/mac/SFTP Dstktop - for Macos.app、dist/win/<version>/、dist/linux/<version>/
+# 产物：dist/mac/SFTP Desktop - for Macos.app、dist/win/<version>/、dist/linux/<version>/
 #       （win / linux 输出目录名与可执行文件名均取 version.txt，且各自生成同名 .zip）
 # ============================================================
 set -euo pipefail
@@ -120,14 +120,14 @@ show() {
   fi
 }
 VER="$(cat version.txt)"
-show "macOS"    "dist/mac/SFTP Dstktop - for Macos.app"
+show "macOS"    "dist/mac/SFTP Desktop - for Macos.app"
 show "Windows"  "dist/win/$VER"
 show "Win zip"  "dist/win/$VER.zip"
 show "Linux"    "dist/linux/$VER"
 show "Linux zip" "dist/linux/$VER.zip"
 
-if [ -f "dist/mac/SFTP Dstktop - for Macos.app/Contents/Info.plist" ]; then
-  if codesign --verify --deep --strict "dist/mac/SFTP Dstktop - for Macos.app" >/dev/null 2>&1; then
+if [ -f "dist/mac/SFTP Desktop - for Macos.app/Contents/Info.plist" ]; then
+  if codesign --verify --deep --strict "dist/mac/SFTP Desktop - for Macos.app" >/dev/null 2>&1; then
     ok "macOS ad-hoc 签名校验通过（首次打开若被 Gatekeeper 拦截，右键 → 打开）"
   else
     warn "macOS 签名校验有警告"

@@ -4,7 +4,7 @@
 # Licensed under the MIT License. See LICENSE in the project root for details.
 # 三平台打包：把应用源码 + 应用图标装进对应平台的 NW.js 发行包
 # 用法：bash scripts/build.sh [mac|win|linux|all] [--nw-dir <NW.js 发行包目录>] [--zip]
-#   mac    : 生成 dist/mac/SFTP Dstktop - for Macos.app（Resources/app.nw 为单个隐藏 zip 包，无散落源码目录）
+#   mac    : 生成 dist/mac/SFTP Desktop - for Macos.app（Resources/app.nw 为单个隐藏 zip 包，无散落源码目录）
 #   win    : 生成 dist/win/<version>/（应用包内嵌到 <version>.exe，无独立 package.nw），
 #            并默认压缩为 dist/win/<version>.zip
 #   linux  : 生成 dist/linux/<version>/（应用包内嵌到可执行文件 <version>，无独立 package.nw），
@@ -24,8 +24,8 @@ STAGE="$DIST/.stage"
 OUT_MAC="$DIST/mac"
 OUT_WIN="$DIST/win"
 OUT_LINUX="$DIST/linux"
-APP_NAME_MAC="SFTP Dstktop - for Macos"
-APP_NAME_LINUX="SFTP Dstktop - for Linux"
+APP_NAME_MAC="SFTP Desktop - for Macos"
+APP_NAME_LINUX="SFTP Desktop - for Linux"
 BUNDLE_ID="cn.hnzmdpan.sftp-dektop"
 # 版本 = 本次打包构建时的系统时间，写入根目录 version.txt 并随包分发
 bash "$ROOT/scripts/write-version.sh"

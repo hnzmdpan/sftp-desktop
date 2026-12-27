@@ -133,7 +133,7 @@
   function doAdd() {
     try {
       if (typeof nw === 'undefined' || !nw.Window) return;
-      nw.Window.open('favorite.html?server=' + encodeURIComponent(selectedId || ''), {
+      window.ModalWindow.open('favorite.html?server=' + encodeURIComponent(selectedId || ''), {
         title: '添加收藏',
         width: 440,
         height: 420,
