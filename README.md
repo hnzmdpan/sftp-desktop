@@ -224,4 +224,5 @@ npm run build:mac           # 单独打 macOS
 
 ## 打包与分发
 
+- macOS 打包默认生成 `dist/mac/SFTP Desktop - for Macos.app` 和 `dist/mac/SFTP Desktop - for Macos-<version>.dmg`（含 `/Applications` 快捷入口，打开后拖入即可安装）；加 `--no-dmg` 可跳过 dmg。
 - 完整命令与产物说明见 [打包命令说明.md](打包命令说明.md)。

@@ -11,6 +11,7 @@
 #   ./build.command win             只打 Windows
 #   ./build.command linux           只打 Linux
 #   ./build.command --zip           三个包 + 额外把 macOS 也压成 zip
+#   ./build.command --no-dmg        跳过 macOS dmg 生成（默认自动生成）
 #
 # 实际上依次执行以下三条命令（可按需单独运行）：
 #   bash scripts/build.sh mac
@@ -19,8 +20,9 @@
 #
 # 运行时由 scripts/find-nw.py 自动定位：只使用本项目 runtime/（可用 npm run install:nw:all 下载），
 # 不依赖任何其他项目目录。
-# 产物：dist/mac/SFTP Desktop - for Macos.app、dist/win/<version>/、dist/linux/<version>/
-#       （win / linux 输出目录名与可执行文件名均取 version.txt，且各自生成同名 .zip）
+# 产物：dist/mac/SFTP Desktop - for Macos.app、dist/mac/SFTP Desktop - for Macos-<version>.dmg、
+#       dist/win/<version>/、dist/linux/<version>/
+#       （win / linux 输出目录名与可执行文件名均取 version.txt，zip 分别为 windows.<version>.zip / linux.<version>.zip）
 # ============================================================
 set -euo pipefail
 
@@ -39,7 +41,7 @@ for arg in "$@"; do
   case "$arg" in
     mac|win|linux|all) PLATFORMS+=("$arg") ;;
     -h|--help)
-      sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
       exit 0 ;;
     *) EXTRA+=("$arg") ;;
   esac
@@ -121,10 +123,11 @@ show() {
 }
 VER="$(cat version.txt)"
 show "macOS"    "dist/mac/SFTP Desktop - for Macos.app"
+show "Mac dmg"  "dist/mac/SFTP Desktop - for Macos-$VER.dmg"
 show "Windows"  "dist/win/$VER"
-show "Win zip"  "dist/win/$VER.zip"
+show "Win zip"  "dist/win/windows.$VER.zip"
 show "Linux"    "dist/linux/$VER"
-show "Linux zip" "dist/linux/$VER.zip"
+show "Linux zip" "dist/linux/linux.$VER.zip"
 
 if [ -f "dist/mac/SFTP Desktop - for Macos.app/Contents/Info.plist" ]; then
   if codesign --verify --deep --strict "dist/mac/SFTP Desktop - for Macos.app" >/dev/null 2>&1; then

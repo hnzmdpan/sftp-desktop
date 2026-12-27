@@ -4,12 +4,14 @@
 # Licensed under the MIT License. See LICENSE in the project root for details.
 # 三平台打包：把应用源码 + 应用图标装进对应平台的 NW.js 发行包
 # 用法：bash scripts/build.sh [mac|win|linux|all] [--nw-dir <NW.js 发行包目录>] [--zip]
-#   mac    : 生成 dist/mac/SFTP Desktop - for Macos.app（Resources/app.nw 为单个隐藏 zip 包，无散落源码目录）
+#   mac    : 生成 dist/mac/SFTP Desktop - for Macos.app（Resources/app.nw 为单个隐藏 zip 包，无散落源码目录），
+#            并默认生成 dist/mac/SFTP Desktop - for Macos-<version>.dmg（含 /Applications 快捷入口）
 #   win    : 生成 dist/win/<version>/（应用包内嵌到 <version>.exe，无独立 package.nw），
-#            并默认压缩为 dist/win/<version>.zip
+#            并默认压缩为 dist/win/windows.<version>.zip
 #   linux  : 生成 dist/linux/<version>/（应用包内嵌到可执行文件 <version>，无独立 package.nw），
-#            并默认压缩为 dist/linux/<version>.zip
+#            并默认压缩为 dist/linux/linux.<version>.zip
 #   --zip  : 额外把 macOS 产物压成 zip（win / linux 默认已压缩）
+#   --no-dmg: 跳过 macOS dmg 生成（默认生成）
 # 运行时搜索（scripts/find-nw.py）：先 --nw-dir / NWJS_DIR，再本项目 runtime/；
 #   三平台运行时均已随项目自带（可用 npm run install:nw:all 补齐），不依赖任何其他项目目录。
 #   三个平台的运行时不能混用；缺哪个就跳过哪个。
@@ -34,9 +36,10 @@ VERSION="$(cat "$ROOT/version.txt")"
 PLATFORMS=()
 NW_DIR=""
 WANT_ZIP=0
+WANT_DMG=1
 
 usage() {
-  grep '^# ' "$0" | sed 's/^# \{0,1\}//' | head -12
+  grep '^# ' "$0" | sed 's/^# \{0,1\}//' | head -15
   exit 1
 }
 
@@ -45,6 +48,7 @@ while [ $# -gt 0 ]; do
     mac|win|linux|all) PLATFORMS+=("$1"); shift ;;
     --nw-dir) NW_DIR="${2:-}"; shift 2 ;;
     --zip) WANT_ZIP=1; shift ;;
+    --no-dmg) WANT_DMG=0; shift ;;
     -h|--help) usage ;;
     *) echo "未知参数: $1" >&2; usage ;;
   esac
@@ -157,10 +161,32 @@ find_nw() {
 }
 
 zip_out() {
-  local src="$1" name="$2" always="${3:-0}"
+  local src="$1" dest="$2" always="${3:-0}"
   { [ "$WANT_ZIP" -eq 1 ] || [ "$always" -eq 1 ]; } || return 0
-  log "压缩 $name.zip"
-  (cd "$(dirname "$src")" && zip -qr "$name.zip" "$(basename "$src")")
+  log "压缩 $(basename "$dest")"
+  (cd "$(dirname "$src")" && zip -qr "$dest" "$(basename "$src")")
+}
+
+make_dmg() {
+  local app="$1" dmg="$OUT_MAC/$APP_NAME_MAC-$VERSION.dmg" stage="$STAGE/dmg"
+  [ "$WANT_DMG" -eq 1 ] || return 0
+  if ! command -v hdiutil >/dev/null 2>&1; then
+    warn "未找到 hdiutil，跳过 dmg 生成"
+    return 0
+  fi
+  log "生成 macOS dmg: $dmg"
+  rm -rf "$stage"
+  mkdir -p "$stage"
+  # ditto 完整保留扩展属性与 ad-hoc 签名，不破坏 .app 结构
+  ditto "$app" "$stage/$(basename "$app")"
+  ln -s /Applications "$stage/Applications"
+  if hdiutil create -volname "$APP_NAME_MAC" -srcfolder "$stage" -ov -format UDZO "$dmg"; then
+    hdiutil verify "$dmg" >/dev/null 2>&1 || warn "dmg 校验有警告"
+    echo "    完成: ${dmg}（打开后拖入 Applications 即可安装）"
+  else
+    warn "dmg 生成失败，可直接使用 .app 或 --zip 产物"
+  fi
+  rm -rf "$stage"
 }
 
 # ---------- macOS ----------
@@ -190,7 +216,8 @@ build_mac() {
   fi
   codesign --verify --deep --strict --verbose=0 "$app" 2>/dev/null || warn "签名校验有警告，ad-hoc 签名一般仍可运行"
   echo "    已将应用包收拢为隐藏的 app.nw 压缩包（无散落源码目录）"
-  zip_out "$app" "$OUT_MAC/$APP_NAME_MAC-mac"
+  make_dmg "$app"
+  zip_out "$app" "$OUT_MAC/$APP_NAME_MAC-mac.zip"
   echo "    完成: $app"
 }
 
@@ -224,8 +251,8 @@ build_win() {
   cat "$exe" "$pkg" > "$exe.tmp"
   mv "$exe.tmp" "$exe"
   echo "    已将应用包内嵌到 $VERSION.exe（无独立 package.nw）"
-  zip_out "$out" "$OUT_WIN/$VERSION" 1
-  echo "    完成: $out 与 $OUT_WIN/$VERSION.zip"
+  zip_out "$out" "$OUT_WIN/windows.$VERSION.zip" 1
+  echo "    完成: ${out} 与 ${OUT_WIN}/windows.${VERSION}.zip"
 }
 
 # ---------- Linux ----------
@@ -276,8 +303,8 @@ DIR="\$(cd "\$(dirname "\$0")" && pwd)"
 exec "\$DIR/$VERSION" "\$@"
 SH
   chmod +x "$out/run.sh"
-  zip_out "$out" "$OUT_LINUX/$VERSION" 1
-  echo "    完成: $out 与 $OUT_LINUX/$VERSION.zip"
+  zip_out "$out" "$OUT_LINUX/linux.$VERSION.zip" 1
+  echo "    完成: ${out} 与 ${OUT_LINUX}/linux.${VERSION}.zip"
   echo "    图形界面图标：在目标机器执行 bash $out/install-desktop.sh"
 }
 
