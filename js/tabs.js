@@ -366,15 +366,22 @@
     { key: 'name', label: '名称' },
     { key: 'size', label: '大小' },
     { key: 'mtime', label: '修改时间' },
+    { key: 'owner', label: '用户', remoteOnly: true },
+    { key: 'group', label: '用户组', remoteOnly: true },
     { key: 'mode', label: '权限' }
   ];
   /* Windows 本地文件系统没有真实 POSIX 权限位（fs.stat 的 mode 只是固定占位值），
-   * 因此 Windows 本地栏不显示「权限」列；远程 SFTP 与 macOS / Linux 本地栏照常显示。 */
+   * 因此 Windows 本地栏不显示「权限」列；远程 SFTP 与 macOS / Linux 本地栏照常显示。
+   * 「用户 / 用户组」仅远程 SFTP 栏显示，位于「权限」列左侧。 */
   function showModeColumn(side) {
     return side === 'remote' || process.platform !== 'win32';
   }
   function columnsFor(side) {
-    return showModeColumn(side) ? COLUMNS : COLUMNS.filter(function (c) { return c.key !== 'mode'; });
+    return COLUMNS.filter(function (c) {
+      if (c.remoteOnly && side !== 'remote') return false;
+      if (c.key === 'mode' && !showModeColumn(side)) return false;
+      return true;
+    });
   }
 
   function nameCompare(a, b) {
@@ -386,6 +393,8 @@
     if (key === 'size') r = (Number(a.size) || 0) - (Number(b.size) || 0);
     else if (key === 'mtime') r = (Number(a.mtime) || 0) - (Number(b.mtime) || 0);
     else if (key === 'mode') r = String(a.mode || '').localeCompare(String(b.mode || ''));
+    else if (key === 'owner') r = String(a.owner || '').localeCompare(String(b.owner || ''));
+    else if (key === 'group') r = String(a.group || '').localeCompare(String(b.group || ''));
     else r = nameCompare(a, b);
     // 值相同时始终以名称升序作为稳定的次级排序，不随主排序方向反转
     if (r === 0) return nameCompare(a, b);
@@ -417,15 +426,146 @@
     else renderRemote(tab);
   }
 
+  /* ---------- 列宽：可拖动调整，按侧持久化 ---------- */
+  var COL_DEFAULTS = { size: 68, mtime: 112, owner: 48, group: 48, mode: 96 };
+  var COL_MINS = { name: 90, size: 46, mtime: 72, owner: 32, group: 32, mode: 68 };
+  var COL_WIDTH_KEY = 'sftp-dektop:col-widths-';
+  var savedWidths = { local: {}, remote: {} };
+  try {
+    ['local', 'remote'].forEach(function (side) {
+      var raw = localStorage.getItem(COL_WIDTH_KEY + side);
+      var obj = raw ? JSON.parse(raw) : null;
+      if (obj && typeof obj === 'object') savedWidths[side] = obj;
+    });
+  } catch (e) { /* 忽略存储不可用 */ }
+
+  function persistWidths(side, widths, cols) {
+    var obj = {};
+    cols.forEach(function (c) {
+      if (c.key !== 'name' && widths[c.key] != null) obj[c.key] = Math.round(widths[c.key]);
+    });
+    savedWidths[side] = obj;
+    try { localStorage.setItem(COL_WIDTH_KEY + side, JSON.stringify(obj)); } catch (e) { /* 忽略 */ }
+  }
+
+  function computeWidths(side, cols, available) {
+    var fixed = cols.filter(function (c) { return c.key !== 'name'; });
+    var w = {};
+    var sum = 0;
+    fixed.forEach(function (c) {
+      var min = COL_MINS[c.key] || 40;
+      w[c.key] = Math.max(min, Number(savedWidths[side][c.key]) || COL_DEFAULTS[c.key] || 80);
+      sum += w[c.key];
+    });
+    var nameMin = COL_MINS.name;
+    if (sum + nameMin > available) {
+      /* 空间不足：按比例压缩非名称列（不低于各自最小宽度）；仍不足则允许横向滚动 */
+      var target = Math.max(0, available - nameMin);
+      var minSum = fixed.reduce(function (acc, c) { return acc + (COL_MINS[c.key] || 40); }, 0);
+      if (target >= minSum && sum > 0) {
+        var scale = target / sum;
+        sum = 0;
+        fixed.forEach(function (c) {
+          w[c.key] = Math.max(COL_MINS[c.key] || 40, Math.floor(w[c.key] * scale));
+          sum += w[c.key];
+        });
+        /* 下限钳制可能让合计略超目标，从尚有余量的列逐像素扣回 */
+        var excess = sum - target;
+        var candidates = fixed.filter(function (c) {
+          return w[c.key] > (COL_MINS[c.key] || 40);
+        }).sort(function (a, b) {
+          return (w[b.key] - (COL_MINS[b.key] || 40)) - (w[a.key] - (COL_MINS[a.key] || 40));
+        });
+        for (var i = 0; excess > 0 && candidates.length; i++) {
+          var c = candidates[i % candidates.length];
+          if (w[c.key] <= (COL_MINS[c.key] || 40)) break;
+          w[c.key]--;
+          sum--;
+          excess--;
+        }
+      }
+    }
+    w.name = Math.max(nameMin, available - sum);
+    return w;
+  }
+
+  function applyColumnWidths(table, side, cols) {
+    if (!table || !table.parentElement) return;
+    var style = window.getComputedStyle(table.parentElement);
+    var padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+    var available = Math.max(200, table.parentElement.clientWidth - padX);
+    var widths = computeWidths(side, cols, available);
+    var total = cols.reduce(function (acc, c) { return acc + (widths[c.key] || 0); }, 0);
+    table.style.width = Math.max(available, total) + 'px';
+    var ths = table.querySelectorAll('thead th');
+    for (var i = 0; i < ths.length && i < cols.length; i++) {
+      ths[i].style.width = widths[cols[i].key] + 'px';
+    }
+    table.__colWidths = widths;
+    table.__colAvailable = available;
+  }
+
+  function bindColumnResize(table, side, cols) {
+    var handles = table.querySelectorAll('.col-resizer');
+    for (var i = 0; i < handles.length; i++) {
+      handles[i].addEventListener('mousedown', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var th = this.parentElement;
+        var nextTh = th.nextElementSibling;
+        if (!nextTh || th.cellIndex < 0) return;
+        var idx = th.cellIndex;
+        var keyA = cols[idx].key;
+        var keyB = cols[idx + 1].key;
+        var startX = ev.clientX;
+        var wA = th.getBoundingClientRect().width;
+        var wB = nextTh.getBoundingClientRect().width;
+        var minA = COL_MINS[keyA] || 40;
+        var minB = COL_MINS[keyB] || 40;
+        var moved = false;
+        var onMove = function (e) {
+          var delta = e.clientX - startX;
+          if (Math.abs(delta) > 1) moved = true;
+          var newA = Math.max(minA, Math.min(wA + wB - minB, wA + delta));
+          var newB = wA + wB - newA;
+          th.style.width = newA + 'px';
+          nextTh.style.width = newB + 'px';
+          if (table.__colWidths) {
+            table.__colWidths[keyA] = newA;
+            table.__colWidths[keyB] = newB;
+          }
+        };
+        var onUp = function () {
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup', onUp);
+          document.body.classList.remove('col-resizing');
+          if (moved) {
+            /* 抑制拖动结束时误触列头排序 */
+            table.__colDragEnd = Date.now();
+            if (table.__colWidths) persistWidths(side, table.__colWidths, cols);
+          }
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+        document.body.classList.add('col-resizing');
+      });
+      handles[i].addEventListener('click', function (ev) { ev.stopPropagation(); });
+    }
+  }
+
   /* 两侧共用的文件表格；side 决定双击目录时的导航目标 */
   function fileTable(tab, side) {
     var files = sortedFiles(visibleFiles(tab, side), tab, side);
+    var cols = columnsFor(side);
     var table = el('table', 'file-table');
+    table.dataset.side = side;
+    table.__cols = cols;
     var thead = el('thead');
     var headRow = el('tr');
     var sortState = (tab.sort && tab.sort[side]) || null;
-    columnsFor(side).forEach(function (col) {
+    cols.forEach(function (col, idx) {
       var th = el('th', 'sortable');
+      th.dataset.col = col.key;
       th.dataset.sort = col.key;
       th.appendChild(el('span', 'th-label', col.label));
       th.appendChild(el('span', 'sort-arrow'));
@@ -437,11 +577,55 @@
       } else {
         th.title = '点击按' + col.label + '排序';
       }
-      th.addEventListener('click', function () { toggleSort(tab, side, col.key); });
+      th.addEventListener('click', function () {
+        if (table.__colDragEnd && Date.now() - table.__colDragEnd < 200) return;
+        toggleSort(tab, side, col.key);
+      });
+      if (idx < cols.length - 1) {
+        var handle = el('div', 'col-resizer');
+        handle.title = '拖动调整「' + col.label + '」列宽';
+        th.appendChild(handle);
+      }
       headRow.appendChild(th);
     });
     thead.appendChild(headRow);
     table.appendChild(thead);
+
+    function makeCells(tr, f, isParent) {
+      cols.forEach(function (col) {
+        var cls = (col.key === 'mode' || col.key === 'owner' || col.key === 'group')
+          ? 'file-' + col.key : '';
+        var td = el('td', cls);
+        td.dataset.col = col.key;
+        if (col.key === 'name') {
+          td.classList.add('file-name');
+          if (isParent) {
+            td.appendChild(el('span', 'file-icon', '↩'));
+            td.appendChild(el('span', '', '..'));
+          } else {
+            /* 系统图标：macOS 按扩展名/UTI 取 Finder 图标；取不到时浏览器显示 alt 文字图标降级 */
+            var icon = el('img', 'file-icon');
+            icon.setAttribute('data-icon-key', scope.FileIcons ? scope.FileIcons.keyFor(f) : 'file:');
+            icon.setAttribute('alt', f.isDir ? '📁' : '📄');
+            td.appendChild(icon);
+            td.appendChild(el('span', '', f.name));
+          }
+        } else if (isParent) {
+          if (col.key === 'size') td.textContent = '—';
+        } else if (col.key === 'size') {
+          td.textContent = f.isDir ? '—' : SftpClient.formatSize(f.size);
+        } else if (col.key === 'mtime') {
+          td.textContent = SftpClient.formatTime(f.mtime);
+        } else if (col.key === 'owner') {
+          td.textContent = f.owner || '—';
+        } else if (col.key === 'group') {
+          td.textContent = f.group || '—';
+        } else if (col.key === 'mode') {
+          td.textContent = f.mode || '';
+        }
+        tr.appendChild(td);
+      });
+    }
 
     var tbody = el('tbody');
     /* 顶部固定「..」行：双击等价于 cd ..，导航函数会同步刷新地址栏 */
@@ -450,13 +634,7 @@
     var parentTr = el('tr', 'parent-row' + (atRoot ? ' disabled' : ''));
     parentTr.dataset.parent = '1';
     parentTr.title = atRoot ? '已在根目录' : '双击返回上级目录';
-    var parentName = el('td', 'file-name');
-    parentName.appendChild(el('span', 'file-icon', '↩'));
-    parentName.appendChild(el('span', '', '..'));
-    parentTr.appendChild(parentName);
-    parentTr.appendChild(el('td', '', '—'));
-    parentTr.appendChild(el('td', '', ''));
-    if (showModeColumn(side)) parentTr.appendChild(el('td', 'file-mode', ''));
+    makeCells(parentTr, null, true);
     if (!atRoot) {
       parentTr.addEventListener('dblclick', function () {
         if (side === 'local') navigateLocal(tab, localParent(tab.localCwd));
@@ -471,17 +649,7 @@
       tr.dataset.isdir = f.isDir ? '1' : '0';
       var selected = side === 'remote' ? tab.selectedRemote : tab.selectedLocal;
       if (selected === f.name) tr.classList.add('selected');
-      var nameTd = el('td', 'file-name');
-      /* 系统图标：macOS 按扩展名/UTI 取 Finder 图标；取不到时浏览器显示 alt 文字图标降级 */
-      var icon = el('img', 'file-icon');
-      icon.setAttribute('data-icon-key', scope.FileIcons ? scope.FileIcons.keyFor(f) : 'file:');
-      icon.setAttribute('alt', f.isDir ? '📁' : '📄');
-      nameTd.appendChild(icon);
-      nameTd.appendChild(el('span', '', f.name));
-      tr.appendChild(nameTd);
-      tr.appendChild(el('td', '', f.isDir ? '—' : SftpClient.formatSize(f.size)));
-      tr.appendChild(el('td', '', SftpClient.formatTime(f.mtime)));
-      if (showModeColumn(side)) tr.appendChild(el('td', 'file-mode', f.mode));
+      makeCells(tr, f, false);
       tr.draggable = true;
       tr.addEventListener('dragstart', function (ev) { onDragStart(ev, tab, side, f); });
       if (f.isDir) {
@@ -500,6 +668,7 @@
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
+    bindColumnResize(table, side, cols);
     if (scope.FileIcons) scope.FileIcons.decorate(table);
     return table;
   }
@@ -518,7 +687,9 @@
     if (tab.status === 'loading') return d.body.appendChild(stateNode('正在读取目录…', true));
     if (tab.status === 'error' || tab.status === 'closed') return d.body.appendChild(errorCard(tab));
     if (tab.error) d.body.appendChild(inlineError(tab));
-    d.body.appendChild(fileTable(tab, 'remote'));
+    var remoteTable = fileTable(tab, 'remote');
+    d.body.appendChild(remoteTable);
+    applyColumnWidths(remoteTable, 'remote', columnsFor('remote'));
     if (!visibleFiles(tab, 'remote').length && !tab.error) d.body.appendChild(el('div', 'empty-hint', emptyHint(tab, 'remote')));
   }
 
@@ -535,7 +706,9 @@
 
     if (tab.localStatus === 'loading') return d.body.appendChild(stateNode('正在读取本地目录…', true));
     if (tab.localStatus === 'error') return d.body.appendChild(localErrorCard(tab));
-    d.body.appendChild(fileTable(tab, 'local'));
+    var localTable = fileTable(tab, 'local');
+    d.body.appendChild(localTable);
+    applyColumnWidths(localTable, 'local', columnsFor('local'));
     if (!visibleFiles(tab, 'local').length) d.body.appendChild(el('div', 'empty-hint', emptyHint(tab, 'local')));
   }
 
@@ -922,13 +1095,12 @@
       document.body.classList.add('resizing');
     });
 
-    /* 窄栏时依次隐藏「权限」「修改时间」列，避免名称被挤没、日期折行 */
+    /* 窗格宽度变化（窗口缩放 / 拖动中间分隔条）时重新计算列宽，保留用户自定义比例 */
     if (typeof ResizeObserver !== 'undefined') {
       var ro = new ResizeObserver(function () {
-        [local, remote].forEach(function (p) {
-          var d = p.pane;
-          d.classList.toggle('narrow', d.clientWidth < 520);
-          d.classList.toggle('very-narrow', d.clientWidth < 420);
+        [[local, 'local'], [remote, 'remote']].forEach(function (pair) {
+          var table = pair[0].body.querySelector('.file-table');
+          if (table && table.__cols) applyColumnWidths(table, pair[1], table.__cols);
         });
       });
       ro.observe(local.pane);
@@ -971,7 +1143,7 @@
     tab.error = '';
     renderRemote(tab);
     updateStatus();
-    SftpClient.listDir(tab.session.sftp, path, function (err, files) {
+    SftpClient.listDir(tab.session, path, function (err, files) {
       if (tabs.indexOf(tab) === -1) return; // tab 已关闭
       if (err) {
         var reason = pathFailureReason(err, 'remote');

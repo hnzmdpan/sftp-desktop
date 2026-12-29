@@ -3,9 +3,10 @@
  * Copyright (c) 2026 hnzmdpan
  * Licensed under the MIT License. See LICENSE in the project root for details.
  */
-/* 底部传输队列面板：表格化展示（时间/类型/源路径/目标路径/进度）
+/* 底部传输队列面板：表格化展示（时间/类型/源路径/目标路径/速度/进度）
  * 每个连接 tab 一份独立的队列与面板高度；目录任务开始前预枚举全部子任务，
- * 展开后逐行显示独立进度条与斑马线；右键可取消传输。 */
+ * 展开后逐行显示独立进度条与斑马线；下载任务可在 Finder 打开 / 打开目录；
+ * 右键可取消传输、移除记录。 */
 (function (scope) {
   'use strict';
 
@@ -14,6 +15,8 @@
   var DEFAULT_HEIGHT = 150;
   var MIN_HEIGHT = 64;
   var MAX_TASKS = 100;
+  var IS_MAC = typeof process !== 'undefined' && process.platform === 'darwin';
+  var IS_WIN = typeof process !== 'undefined' && process.platform === 'win32';
 
   var tasks = [];
   var activeTab = null;       // 当前连接 tab 的 id；'home' / null 表示没有连接 tab
@@ -101,6 +104,10 @@
       nodes: [],                           // 全部待传子任务 [{key,name,path,target,parent,depth,isDir,size,state,pct}]
       nodeMap: {},
       totalBytes: 0,
+      bytes: 0,                            // 已传输字节数（用于实时速度与平均速度）
+      speed: 0,                            // 平滑后的瞬时速度 B/s
+      speedAt: 0,
+      speedBytes: 0,
       children: [],                        // 兼容旧版已进入目录记录
       expanded: false,
       cancelFn: null,
@@ -143,7 +150,9 @@
       return {
         key: n.key, name: n.name || '', path: n.path || '', target: n.target || '',
         parent: n.parent || null, depth: n.depth || 0, isDir: !!n.isDir,
-        size: n.size || 0, state: 'pending', pct: 0
+        size: n.size || 0, state: 'pending', pct: 0,
+        bytes: 0, speed: 0, speedAt: 0, speedBytes: 0,
+        startedAt: 0, finishedAt: null
       };
     });
     t.nodeMap = {};
@@ -161,9 +170,47 @@
     t.nodes.forEach(function (n) {
       if (n.state !== 'done' && n.state !== state) {
         n.state = state;
-        if (state === 'done') n.pct = 100;
+        if (state === 'done') {
+          n.pct = 100;
+          if (n.size && (!n.bytes || n.bytes < n.size)) n.bytes = n.size;
+        }
       }
     });
+  }
+
+  function totalNodeBytes(t) {
+    var bytes = 0;
+    (t.nodes || []).forEach(function (n) { bytes += n.bytes || 0; });
+    return bytes;
+  }
+
+  /* 采样并平滑瞬时速度（字节/秒），至少间隔 250ms 更新一次 */
+  function sampleSpeed(item, bytes, now) {
+    if (!item.speedAt) { item.speedAt = now; item.speedBytes = bytes; return; }
+    var dt = now - item.speedAt;
+    if (dt >= 250) {
+      var inst = Math.max(0, (bytes - item.speedBytes) * 1000 / dt);
+      item.speed = item.speed ? item.speed * 0.35 + inst * 0.65 : inst;
+      item.speedAt = now;
+      item.speedBytes = bytes;
+    }
+  }
+
+  function formatSpeed(bps) {
+    if (!(bps > 0)) return '—';
+    if (bps < 1024) return Math.round(bps) + ' B/s';
+    if (bps < 1024 * 1024) return (bps / 1024).toFixed(1) + ' KB/s';
+    return (bps / 1024 / 1024).toFixed(1) + ' MB/s';
+  }
+
+  /* 进行中优先显示近期瞬时速度；已完成 / 无采样时按已传输字节与耗时给出平均速度 */
+  function speedOf(item, now) {
+    if (item.speed && (now - item.speedAt) < 3000) return formatSpeed(item.speed);
+    if (item.bytes > 0 && item.startedAt) {
+      var sec = Math.max(0.3, ((item.finishedAt || now) - item.startedAt) / 1000);
+      return formatSpeed(item.bytes / sec);
+    }
+    return '—';
   }
 
   function progress(id, text, info) {
@@ -178,22 +225,37 @@
         return;
       }
       var node = info.key && t.nodeMap ? t.nodeMap[info.key] : null;
+      var now = Date.now();
       if (node) {
         if (info.phase === 'file-start' || info.phase === 'dir-start') {
           node.state = 'busy';
           node.pct = 0;
+          node.startedAt = now;
         } else if (info.phase === 'file' && typeof info.pct === 'number') {
           node.state = 'busy';
           node.pct = Math.max(0, Math.min(100, info.pct));
+          if (!node.startedAt) node.startedAt = now;
         } else if (info.phase === 'file-done' || info.phase === 'dir-done') {
           node.state = 'done';
           node.pct = 100;
+          node.finishedAt = now;
+          if (node.size && (!node.bytes || node.bytes < node.size)) node.bytes = node.size;
         }
+        if (typeof info.transferred === 'number') {
+          node.bytes = Math.max(node.bytes || 0, info.transferred);
+          sampleSpeed(node, node.bytes, now);
+        }
+        t.bytes = totalNodeBytes(t);
+        if (t.nodes && t.nodes.length) sampleSpeed(t, t.bytes, now);
         t.pct = computePct(t);
       } else if (t.dir) {
         t.pct = null; // 兼容旧版目录传输：按已完成文件数统计
       } else if (typeof info.pct === 'number') {
         t.pct = Math.max(0, Math.min(100, info.pct));
+      }
+      if (!node && typeof info.transferred === 'number') {
+        t.bytes = Math.max(t.bytes || 0, info.transferred);
+        sampleSpeed(t, t.bytes, now);
       }
       if (typeof info.files === 'number') t.files = info.files;
       if (typeof info.dirs === 'number') t.dirs = info.dirs;
@@ -219,6 +281,7 @@
     t.pct = ok ? 100 : (t.nodes.length ? computePct(t) : t.pct);
     finalizeNodes(t, ok ? 'done' : 'error');
     t.finishedAt = Date.now();
+    if (t.nodes && t.nodes.length) t.bytes = totalNodeBytes(t);
     render();
   }
 
@@ -310,7 +373,7 @@
     return (n.pct || 0) + '%';
   }
 
-  function progressCell(status, pct, text, title) {
+  function progressCell(status, pct, text, title, openBtn) {
     var td = el('td', 't-progress');
     var wrap = el('div', 't-prog-wrap');
     var bar = el('div', 't-bar');
@@ -324,17 +387,93 @@
     }
     bar.appendChild(fill);
     wrap.appendChild(bar);
+    var labelRow = el('div', 't-state-row');
     var label = el('span', 't-state', text);
     label.title = text;
-    wrap.appendChild(label);
+    labelRow.appendChild(label);
+    if (openBtn) labelRow.appendChild(openBtn);
+    wrap.appendChild(labelRow);
     td.appendChild(wrap);
     return td;
+  }
+
+  /* ---------- 下载任务：在 Finder 中显示 / 打开本地目录 ---------- */
+  function canOpenLocal(t) {
+    return t && t.kind === 'download' && !!t.dest;
+  }
+
+  function openLocalLabel() {
+    return IS_MAC ? '在 Finder 打开…' : '打开目录…';
+  }
+
+  function parentDir(p) {
+    var s = String(p || '');
+    var i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+    if (i < 0) return '';
+    if (i === 2 && s.charAt(1) === ':') return s.slice(0, 3); // Windows 盘符根目录
+    return i === 0 ? s.charAt(0) : s.slice(0, i);
+  }
+
+  function openDownloadTarget(t) {
+    if (!canOpenLocal(t)) return;
+    var target = t.dest;
+    var dir = parentDir(target);
+    /* macOS：在 Finder 中定位到下载的文件/目录；Windows / Linux：打开所在目录（目录任务打开该目录本身） */
+    var folder = t.dir ? target : dir;
+    try {
+      if (typeof nw !== 'undefined' && nw.Shell) {
+        if (IS_MAC && nw.Shell.showItemInFolder) {
+          nw.Shell.showItemInFolder(target);
+          return;
+        }
+        if (nw.Shell.openItem && folder) {
+          nw.Shell.openItem(folder);
+          return;
+        }
+        if (nw.Shell.showItemInFolder) {
+          nw.Shell.showItemInFolder(target);
+          return;
+        }
+      }
+    } catch (e) { /* 回退到系统命令 */ }
+    try {
+      if (typeof require !== 'function') return;
+      var cp = require('child_process');
+      if (IS_MAC) {
+        cp.execFile('/usr/bin/open', ['-R', target], function (err) {
+          if (err && dir) cp.execFile('/usr/bin/open', [dir]);
+        });
+      } else if (IS_WIN) {
+        cp.execFile('explorer.exe', [folder || target]);
+      } else if (folder) {
+        cp.execFile('xdg-open', [folder]);
+      }
+    } catch (e2) { /* 忽略 */ }
+  }
+
+  function openLocalButton(t) {
+    var btn = el('button', 't-open-btn', IS_MAC ? 'Finder' : '打开目录');
+    btn.type = 'button';
+    btn.title = openLocalLabel() + '：' + t.dest;
+    btn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      openDownloadTarget(t);
+    });
+    return btn;
   }
 
   function pathCell(value) {
     var td = el('td', 't-path');
     td.textContent = value || '—';
     td.title = value || '';
+    return td;
+  }
+
+  function speedCell(item, now) {
+    var td = el('td', 't-speed', speedOf(item, now));
+    var size = scope.SftpClient && scope.SftpClient.formatSize
+      ? scope.SftpClient.formatSize(item.bytes || 0) : '';
+    td.title = item.bytes ? '已传输 ' + size + ' · 速度 ' + td.textContent : '速度';
     return td;
   }
 
@@ -347,7 +486,7 @@
     var head = el('tr', 't-subhead');
     var headTd = el('td', '', '子任务 · ' + nodes.length + ' 项（文件 ' + files +
       '、目录 ' + dirs + '，已完成 ' + done + '）');
-    headTd.colSpan = 5;
+    headTd.colSpan = 6;
     head.appendChild(headTd);
     tbody.appendChild(head);
 
@@ -372,6 +511,7 @@
       tr.appendChild(tdSrc);
 
       tr.appendChild(pathCell(n.target));
+      tr.appendChild(speedCell(n, Date.now()));
       tr.appendChild(progressCell(n.state, n.pct, nodeStateText(n), n.path));
       tbody.appendChild(tr);
     });
@@ -381,7 +521,7 @@
   function legacyChildRows(t, tbody, nextZebra) {
     var tr = el('tr', 't-children' + nextZebra());
     var td = el('td');
-    td.colSpan = 5;
+    td.colSpan = 6;
     var box = el('div', 't-children-box');
     box.appendChild(el('div', 't-children-title', '子目录 · ' + t.children.length + ' 个'));
     t.children.forEach(function (d) {
@@ -426,7 +566,7 @@
     var table = el('table', 't-table');
     var thead = el('thead');
     var headRow = el('tr');
-    ['时间', '类型', '源路径', '目标路径', '进度'].forEach(function (h) {
+    ['时间', '类型', '源路径', '目标路径', '速度', '进度'].forEach(function (h) {
       headRow.appendChild(el('th', '', h));
     });
     thead.appendChild(headRow);
@@ -463,7 +603,9 @@
 
       tr.appendChild(pathCell(t.src));
       tr.appendChild(pathCell(t.dest));
-      tr.appendChild(progressCell(t.status, t.pct, stateText(t), t.status === 'done' ? stateText(t) : ''));
+      tr.appendChild(speedCell(t, Date.now()));
+      tr.appendChild(progressCell(t.status, t.pct, stateText(t),
+        t.status === 'done' ? stateText(t) : '', canOpenLocal(t) ? openLocalButton(t) : null));
       tbody.appendChild(tr);
 
       if (canExpand(t) && t.expanded) {
@@ -484,6 +626,13 @@
       return;
     }
     var menu = new nw.Menu();
+    if (canOpenLocal(t)) {
+      menu.append(new nw.MenuItem({
+        label: openLocalLabel(),
+        click: function () { openDownloadTarget(t); }
+      }));
+      menu.append(new nw.MenuItem({ type: 'separator' }));
+    }
     menu.append(new nw.MenuItem({
       label: '取消传输',
       enabled: t.status === 'busy' && !!t.cancelFn,

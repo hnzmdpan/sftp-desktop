@@ -423,7 +423,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .conn-status.error, .conn-status.closed { color: var(--danger); }
 .conn-status.connecting, .conn-status.loading { color: #e6952e; }
 
-.pane-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; }
+.pane-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: auto; padding: 0 12px 8px; }
 .remote-state {
   height: 100%; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 14px; color: var(--text-3); font-size: 12px;
@@ -464,18 +464,35 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 /* 图标尚未取回时显示 alt 文字，避免布局跳动 */
 img.file-icon:not([src]) { line-height: 16px; }
 .file-table .file-mode { color: var(--text-3); font-family: "SF Mono", Menlo, monospace; font-size: 11px; }
-.file-table th:nth-child(2), .file-table td:nth-child(2) { width: 100px; }
-.file-table th:nth-child(3), .file-table td:nth-child(3) { width: 150px; }
-.file-table th:nth-child(4), .file-table td:nth-child(4) { width: 130px; }
+.file-table .file-owner, .file-table .file-group { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
+.file-table th[data-col="size"], .file-table td[data-col="size"] { width: 68px; }
+.file-table th[data-col="mtime"], .file-table td[data-col="mtime"] { width: 112px; }
+.file-table th[data-col="owner"], .file-table td[data-col="owner"] { width: 48px; }
+.file-table th[data-col="group"], .file-table td[data-col="group"] { width: 48px; }
+.file-table th[data-col="mode"], .file-table td[data-col="mode"] { width: 96px; }
 
-/* 双栏下每个 pane 更紧凑；窄栏隐藏「权限」列 */
+/* 双栏下每个 pane 更紧凑；列宽由 JS 按窗格计算并支持拖动调整 */
 /* sticky 表头必须配 border-collapse: separate，否则 Chromium 下滚动内容会透过表头 */
 .pane .file-table { table-layout: fixed; font-size: 11.5px; border-collapse: separate; border-spacing: 0; }
 .pane .file-table th {
   border-bottom: none;
   box-shadow: inset 0 -1px 0 var(--border);
 }
-.pane .file-table th, .pane .file-table td { padding: 6px 8px; white-space: nowrap; }
+.pane .file-table th, .pane .file-table td { padding: 6px 8px; white-space: nowrap; overflow: hidden; }
+.pane .file-table th { padding-right: 12px; }
+.pane .file-table th:last-child { padding-right: 8px; }
+/* 列宽拖动把手：位于每个列头右边缘（最后一列除外） */
+.pane .file-table th .col-resizer {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 7px;
+  cursor: col-resize; z-index: 3;
+}
+.pane .file-table th .col-resizer::after {
+  content: ''; position: absolute; top: 4px; bottom: 4px; right: 2px; width: 2px;
+  border-radius: 1px; background: transparent;
+}
+.pane .file-table th .col-resizer:hover::after,
+body.col-resizing .pane .file-table th .col-resizer::after { background: var(--accent); }
+body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 /* 列头排序：可点击、hover 提示、当前排序列显示升降序箭头（背景不透明，避免滚动内容透过 sticky 表头） */
 .pane .file-table th.sortable { cursor: pointer; }
 .pane .file-table th.sortable:hover { color: var(--accent); background: var(--row-hover); }
@@ -490,11 +507,11 @@ img.file-icon:not([src]) { line-height: 16px; }
 .pane .file-table th.sortable:not(.sorted):hover .sort-arrow::before { content: '↕'; color: var(--text-3); }
 .pane .file-table .file-name { min-width: 0; }
 .pane .file-table .file-name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pane .file-table th:nth-child(2), .pane .file-table td:nth-child(2) { width: 68px; }
-.pane .file-table th:nth-child(3), .pane .file-table td:nth-child(3) { width: 112px; }
-.pane .file-table th:nth-child(4), .pane .file-table td:nth-child(4) { width: 96px; }
-.pane.narrow .file-table th:nth-child(4), .pane.narrow .file-table td:nth-child(4) { display: none; }
-.pane.very-narrow .file-table th:nth-child(3), .pane.very-narrow .file-table td:nth-child(3) { display: none; }
+.pane .file-table th[data-col="size"], .pane .file-table td[data-col="size"] { width: 68px; }
+.pane .file-table th[data-col="mtime"], .pane .file-table td[data-col="mtime"] { width: 112px; }
+.pane .file-table th[data-col="owner"], .pane .file-table td[data-col="owner"] { width: 48px; }
+.pane .file-table th[data-col="group"], .pane .file-table td[data-col="group"] { width: 48px; }
+.pane .file-table th[data-col="mode"], .pane .file-table td[data-col="mode"] { width: 96px; }
 .pane .remote-error { max-width: 100%; margin: 30px auto 0; padding: 20px 16px; }
 
 /* ---------- 远程文件选中与传输状态 ---------- */
@@ -549,7 +566,7 @@ body.resizing-v, body.resizing-v * { cursor: row-resize !important; user-select:
 .transfer-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .transfer-empty { padding: 16px 14px; font-size: 11.5px; color: var(--text-3); }
 
-/* 队列表格：时间 / 类型 / 源路径 / 目标路径 / 进度 */
+/* 队列表格：时间 / 类型 / 源路径 / 目标路径 / 速度 / 进度 */
 .t-table {
   width: 100%; table-layout: fixed; font-size: 11.5px;
   border-collapse: separate; border-spacing: 0;
@@ -563,7 +580,8 @@ body.resizing-v, body.resizing-v * { cursor: row-resize !important; user-select:
 }
 .t-table th:nth-child(1) { width: 96px; }
 .t-table th:nth-child(2) { width: 66px; }
-.t-table th:nth-child(5) { width: 230px; }
+.t-table th:nth-child(5) { width: 88px; text-align: right; }
+.t-table th:nth-child(6) { width: 210px; }
 .t-table td {
   padding: 5px 8px; vertical-align: middle;
   border-bottom: 1px solid var(--border);
@@ -583,6 +601,7 @@ body.resizing-v, body.resizing-v * { cursor: row-resize !important; user-select:
 .t-icon { display: inline-block; width: 13px; color: var(--accent); font-weight: 700; }
 .t-row.kind-remove .t-icon { color: var(--danger); }
 .t-path { color: var(--text-2); user-select: text; }
+.t-speed { color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
 .t-prog-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .t-bar { width: 100%; height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; }
 .t-bar > i { display: block; height: 100%; background: var(--accent); transition: width .15s; }
@@ -594,10 +613,19 @@ body.resizing-v, body.resizing-v * { cursor: row-resize !important; user-select:
   0% { transform: translateX(-100%); }
   100% { transform: translateX(340%); }
 }
+.t-state-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .t-state {
+  flex: 1; min-width: 0;
   font-size: 10.5px; color: var(--text-2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* 下载任务：在 Finder 中显示 / 打开目录 */
+.t-open-btn {
+  flex: 0 0 auto; border: 0; background: transparent; padding: 0 2px;
+  color: var(--accent); font-size: 10px; line-height: 1.2; cursor: pointer;
+  white-space: nowrap;
+}
+.t-open-btn:hover { text-decoration: underline; }
 .t-row.done .t-state, .t-subrow.state-done .t-state { color: var(--dot); }
 .t-row.error .t-state, .t-subrow.state-error .t-state { color: var(--danger); }
 .t-row.cancelled .t-state, .t-subrow.state-cancelled .t-state { color: var(--text-3); }

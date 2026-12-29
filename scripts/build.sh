@@ -215,6 +215,10 @@ build_mac() {
     codesign --force --sign - --timestamp=none "$app"
   fi
   codesign --verify --deep --strict --verbose=0 "$app" 2>/dev/null || warn "签名校验有警告，ad-hoc 签名一般仍可运行"
+  # rsync -a 会保留源 nwjs.app 的旧时间戳，导致同一路径重打包时 Finder/IconServices
+  # 认为 bundle 未变化而继续沿用旧的 nwjs 默认图标缓存；刷新 bundle 根目录时间戳。
+  # 仅改 mtime 不影响 ad-hoc 代码签名（校验只覆盖内容）。
+  touch "$app"
   echo "    已将应用包收拢为隐藏的 app.nw 压缩包（无散落源码目录）"
   make_dmg "$app"
   zip_out "$app" "$OUT_MAC/$APP_NAME_MAC-mac.zip"

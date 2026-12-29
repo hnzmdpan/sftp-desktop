@@ -87,7 +87,15 @@
           return;
         }
         resolveHome(conn, sftp, server, function (home) {
-          handlers.onReady({ conn: conn, sftp: sftp, home: home });
+          var session = {
+            conn: conn,
+            sftp: sftp,
+            home: home,
+            uidMap: {},
+            gidMap: {}
+          };
+          loadNameMaps(conn, session);
+          handlers.onReady(session);
         });
       });
     });
@@ -201,21 +209,81 @@
     }
   }
 
-  function listDir(sftp, path, cb) {
+  /* 读取远端 /etc/passwd 与 /etc/group，把数字 uid/gid 映射成用户名和用户组名；
+   * 失败或超时静默忽略，此时仍可用 longname 或数字 uid/gid 展示。 */
+  function parseNameMaps(text, uidMap, gidMap) {
+    String(text || '').split(/\r?\n/).forEach(function (line) {
+      if (!line || line.charAt(0) === '#') return;
+      var p = line.split(':');
+      if (p.length >= 6 && /^\d+$/.test(p[2])) uidMap[p[2]] = p[0];
+      else if (p.length === 4 && /^\d+$/.test(p[2])) gidMap[p[2]] = p[0];
+    });
+  }
+
+  function loadNameMaps(conn, session) {
+    var finished = false;
+    var timer = setTimeout(function () { finished = true; }, 2500);
+    try {
+      conn.exec('cat /etc/passwd /etc/group', function (err, stream) {
+        if (err) { finished = true; clearTimeout(timer); return; }
+        var out = '';
+        var done = function () {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          parseNameMaps(out, session.uidMap, session.gidMap);
+        };
+        stream.on('data', function (chunk) { out += chunk.toString(); });
+        stream.on('close', done);
+        stream.on('error', done);
+        if (stream.stderr) stream.stderr.on('data', function () { /* 忽略 */ });
+      });
+    } catch (e) { finished = true; clearTimeout(timer); }
+  }
+
+  /* 从 longname（形如 "-rw-r--r-- 1 root root 22.8K Dec 29 20:44 server.js"）
+   * 或 attrs.uid / attrs.gid 解析用户与用户组；数字 id 优先用 /etc/passwd、/etc/group 翻译。 */
+  function resolveOwnerGroup(attrs, longname, uidMap, gidMap) {
+    var parts = String(longname || '').trim().split(/\s+/);
+    var looksLikeLong = parts.length >= 4 && /^[-dlcbps]/.test(parts[0]);
+    var uid = attrs.uid != null ? String(attrs.uid) : '';
+    var gid = attrs.gid != null ? String(attrs.gid) : '';
+    var owner = looksLikeLong ? parts[2] : '';
+    var group = looksLikeLong ? parts[3] : '';
+    if (!owner || /^\d+$/.test(owner)) {
+      owner = uidMap[owner || uid] || owner || uid || '—';
+    }
+    if (!group || /^\d+$/.test(group)) {
+      group = gidMap[group || gid] || group || gid || '—';
+    }
+    return { owner: owner, group: group, uid: uid, gid: gid };
+  }
+
+  /* 兼容传入 session（含 uidMap/gidMap）或单独的 sftp 对象 */
+  function listDir(sessionOrSftp, path, cb) {
+    var sftp = sessionOrSftp && sessionOrSftp.sftp ? sessionOrSftp.sftp : sessionOrSftp;
+    var uidMap = (sessionOrSftp && sessionOrSftp.uidMap) || {};
+    var gidMap = (sessionOrSftp && sessionOrSftp.gidMap) || {};
     try {
       sftp.readdir(path, function (err, list) {
         if (err) return cb(err);
         var files = (list || []).map(function (item) {
           var attrs = item.attrs || {};
+          var longname = item.longname || '';
           var isDir = typeof attrs.isDirectory === 'function'
             ? attrs.isDirectory()
-            : (item.longname || '').charAt(0) === 'd';
+            : longname.charAt(0) === 'd';
+          var og = resolveOwnerGroup(attrs, longname, uidMap, gidMap);
           return {
             name: item.filename,
             isDir: isDir,
             size: Number(attrs.size) || 0,
             mtime: Number(attrs.mtime) || 0,
-            mode: (item.longname || '').split(' ')[0] || ''
+            mode: longname.split(' ')[0] || '',
+            uid: og.uid,
+            gid: og.gid,
+            owner: og.owner,
+            group: og.group
           };
         }).filter(function (f) { return f.name !== '.' && f.name !== '..'; });
 

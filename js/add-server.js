@@ -102,6 +102,92 @@
     try { nw.Window.get().close(); } catch (e) { window.close(); }
   }
 
+  /* ---------- 测试连接：不保存，使用当前表单输入直连一次并验证家目录 ---------- */
+  var noteEl = $('dialogNote');
+  var defaultNote = noteEl.textContent;
+  var testing = false;
+  var activeConn = null;
+  var testTimer = null;
+
+  function setNote(text, kind) {
+    noteEl.textContent = text;
+    noteEl.classList.toggle('ok', kind === 'ok');
+    noteEl.classList.toggle('failed', kind === 'error');
+  }
+
+  function resetNote() {
+    if (testing) return;
+    setNote(defaultNote, '');
+    $('btnTest').classList.remove('ok');
+    $('btnTest').textContent = '测试连接';
+  }
+
+  function finishTest(ok, message) {
+    if (testTimer) { clearTimeout(testTimer); testTimer = null; }
+    try { if (activeConn) activeConn.end(); } catch (e) { /* 忽略 */ }
+    activeConn = null;
+    testing = false;
+    $('btnTest').disabled = !!(editing && !original);
+    $('btnTest').textContent = '测试连接';
+    $('btnTest').classList.toggle('ok', ok);
+    if (ok) setTimeout(function () { $('btnTest').classList.remove('ok'); }, 3000);
+    setNote(message, ok ? 'ok' : 'error');
+  }
+
+  $('btnTest').addEventListener('click', function () {
+    if (testing) return;
+    var values = readValues();
+    if (!validate(values)) return;
+    if (!window.SftpClient) {
+      setNote('测试模块不可用，请重启应用后重试', 'error');
+      return;
+    }
+
+    testing = true;
+    $('btnTest').disabled = true;
+    $('btnTest').classList.remove('ok');
+    $('btnTest').textContent = '测试中…';
+    setNote('正在连接 ' + values.host + ':' + values.port + ' …', '');
+
+    var settled = false;
+    try {
+      activeConn = window.SftpClient.connect(values, {
+        onReady: function (session) {
+          var home = session.home || '/';
+          window.SftpClient.listDir(session, home, function (err, files) {
+            if (settled) return;
+            settled = true;
+            if (err) finishTest(false, '连接成功，但读取家目录失败：' + (err.message || err));
+            else finishTest(true, '连接成功 · 家目录 ' + home + '（共 ' + files.length + ' 项）');
+          });
+        },
+        onError: function (msg) {
+          if (settled) return;
+          settled = true;
+          finishTest(false, '连接失败：' + msg);
+        },
+        onClose: function () {
+          if (settled) return;
+          settled = true;
+          finishTest(false, '连接已断开，请检查服务器与登录凭据');
+        }
+      });
+    } catch (e) {
+      settled = true;
+      finishTest(false, '测试失败：' + e.message);
+      return;
+    }
+    testTimer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      finishTest(false, '连接超时（20 秒），请检查 IP、端口与网络');
+    }, 20000);
+  });
+
+  window.addEventListener('beforeunload', function () {
+    try { if (activeConn) activeConn.end(); } catch (e) { /* 忽略 */ }
+  });
+
   $('form').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var values = readValues();
@@ -169,14 +255,67 @@
 
   $('btnBrowseKey').addEventListener('click', browseKeyFile);
 
+  /* ---------- 键盘粘贴：NW.js 子窗口原生 Cmd/Ctrl+V 可能不生效，显式读取剪贴板插入 ---------- */
+  var pasteFields = ['name', 'host', 'port', 'username', 'password', 'privateKey'];
+
+  function readClipboardSync() {
+    try {
+      if (typeof nw !== 'undefined' && nw.Clipboard && nw.Clipboard.get) {
+        var text = nw.Clipboard.get().get('text');
+        if (typeof text === 'string' && text.length) return text;
+      }
+    } catch (e) { /* 回退到浏览器剪贴板 API */ }
+    return null;
+  }
+
+  function insertTextAtSelection(input, text) {
+    var start = input.selectionStart;
+    var end = input.selectionEnd;
+    if (start === null || end === null || start === undefined || end === undefined) {
+      start = input.value.length;
+      end = start;
+    }
+    var max = input.getAttribute('maxlength');
+    if (max !== null && /^\d+$/.test(max)) {
+      var room = Math.max(0, Number(max) - (input.value.length - (end - start)));
+      text = text.slice(0, room);
+    }
+    if (!text) return;
+    var caret = start + text.length;
+    input.value = input.value.slice(0, start) + text + input.value.slice(end);
+    try { input.setSelectionRange(caret, caret); } catch (e) { /* password 等类型可能不支持 */ }
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
   document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape') closeWindow();
-  });
+    if (ev.key === 'Escape') { closeWindow(); return; }
+    var isMac = typeof process !== 'undefined' && process.platform === 'darwin';
+    var mod = isMac ? ev.metaKey : (ev.ctrlKey || ev.metaKey);
+    var isV = (ev.key || '').toLowerCase() === 'v' || ev.code === 'KeyV';
+    if (!mod || !isV || ev.altKey || ev.shiftKey) return;
+    var input = ev.target;
+    if (!input || !input.id || pasteFields.indexOf(input.id) === -1) return;
+
+    var text = readClipboardSync();
+    if (text !== null) {
+      ev.preventDefault();
+      insertTextAtSelection(input, text);
+      return;
+    }
+    /* 异步回退：浏览器剪贴板 API（需窗口授权） */
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      ev.preventDefault();
+      navigator.clipboard.readText().then(function (t) {
+        if (typeof t === 'string' && t) insertTextAtSelection(input, t);
+      }).catch(function () { /* 读取失败则保持原内容 */ });
+    }
+  }, true);
 
   fields.forEach(function (name) {
     if (name === 'authType') return; // 上面已绑定 change
-    $(name).addEventListener('input', function () { setError(name, ''); });
+    $(name).addEventListener('input', function () { setError(name, ''); resetNote(); });
   });
+  $('authType').addEventListener('change', resetNote);
 
   applyAuthType();
 
@@ -204,4 +343,7 @@
     $('privateKey').value = DEFAULT_KEY;
     $('host').focus();
   }
+
+  defaultNote = noteEl.textContent;
+  if (editing && !original) $('btnTest').disabled = true;
 })();
